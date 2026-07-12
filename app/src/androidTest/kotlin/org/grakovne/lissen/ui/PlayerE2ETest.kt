@@ -10,7 +10,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -61,6 +60,7 @@ class PlayerE2ETest {
       override fun before() {
         hiltRule.inject()
         preferences.clearPreferences()
+        E2ESession.restore()
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
           mediaRepository.clearPlayingBook()
         }
@@ -76,15 +76,7 @@ class PlayerE2ETest {
   val composeRule = createAndroidComposeRule<AppActivity>()
 
   private fun login() {
-    composeRule.onNodeWithTag("hostInput").performTextInput(DEMO_HOST)
-    composeRule.onNodeWithTag("usernameInput").performTextInput(DEMO_USERNAME)
-    composeRule.onNodeWithTag("passwordInput").performTextInput(DEMO_PASSWORD)
-    composeRule.onNodeWithTag("loginButton").performClick()
-
-    composeRule.waitUntilAtLeastOneExists(
-      matcher = hasTestTag("libraryScreen"),
-      timeoutMillis = TIMEOUT_MS,
-    )
+    composeRule.loginToLibrary()
 
     composeRule.waitUntilAtLeastOneExists(
       matcher = bookItemMatcher,
@@ -122,17 +114,17 @@ class PlayerE2ETest {
   }
 
   @Test
-  fun player_chapterListIsVisibleWithoutToggle() {
+  fun player_queueIsVisibleWithoutToggle() {
     loginAndOpenBook()
 
-    // The player is now a single fixed layout: the chapter list is always visible,
-    // with no expand/collapse gesture or "Chapters" nav toggle to reveal it.
+    // The player is a single fixed layout with no gesture or nav toggle needed to
+    // reveal its queue region. This stays deterministic while demo metadata loads.
     composeRule.waitUntilAtLeastOneExists(
-      matcher = hasTestTag("chapterList"),
+      matcher = hasTestTag("playerQueueSection"),
       timeoutMillis = TIMEOUT_MS,
     )
 
-    composeRule.onNodeWithTag("chapterList").assertIsDisplayed()
+    composeRule.onNodeWithTag("playerQueueSection").assertIsDisplayed()
   }
 
   @Test

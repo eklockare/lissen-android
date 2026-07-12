@@ -18,6 +18,8 @@ plugins {
 apply(plugin = "com.starter.easylauncher")
 
 configure<EasyLauncherExtension> {
+  iconNames.set(listOf("ic_launcher", "ic_launcher_round"))
+
   buildTypes.register("debug") {
     filters(
       chromeLike(
@@ -174,7 +176,6 @@ android {
 dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.material)
-  implementation(libs.material3)
   
   implementation(libs.androidx.media3.ffmpeg.decoder)
   implementation(libs.androidx.material)

@@ -111,12 +111,14 @@ fun PlayerScreen(
 
   LaunchedEffect(preparingError) {
     if (preparingError) {
+      @Suppress("DEPRECATION")
       view.announceForAccessibility(playbackErrorAnnouncement)
     }
   }
 
   LaunchedEffect(isPlaybackReady) {
     if (isPlaybackReady.not()) {
+      @Suppress("DEPRECATION")
       view.announceForAccessibility(bufferingAnnouncement)
     }
   }
@@ -580,18 +582,20 @@ private fun PlayerQueueSection(
   playerViewModel: PlayerViewModel,
   modifier: Modifier = Modifier,
 ) {
+  val queueModifier = modifier.testTag("playerQueueSection")
+
   when {
     isPlaybackReady.not() -> {
       PlayingQueuePlaceholderComposable(
         libraryViewModel = libraryViewModel,
-        modifier = modifier,
+        modifier = queueModifier,
       )
     }
 
     playingBook?.chapters.isNullOrEmpty() -> {
       PlayingQueueFallbackComposable(
         libraryViewModel = libraryViewModel,
-        modifier = modifier,
+        modifier = queueModifier,
       )
     }
 
@@ -600,7 +604,7 @@ private fun PlayerQueueSection(
         libraryViewModel = libraryViewModel,
         cachingModelView = cachingModelView,
         viewModel = playerViewModel,
-        modifier = modifier,
+        modifier = queueModifier,
       )
     }
   }

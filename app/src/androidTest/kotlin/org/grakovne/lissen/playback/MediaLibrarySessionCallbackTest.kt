@@ -178,6 +178,7 @@ class MediaLibrarySessionCallbackTest {
       }
       assertEquals(1, result.startIndex)
       assertEquals(20000, result.startPositionMs)
+      verify(exactly = 1) { mediaRepository.registerPlayingBook(book) }
       verify(atLeast = 1) { playbackSynchronizationService.startPlaybackSynchronization(book) }
       verify(exactly = 1) { preferences.savePlayingItem(book) }
     }

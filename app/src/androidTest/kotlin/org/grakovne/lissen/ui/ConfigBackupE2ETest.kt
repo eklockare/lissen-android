@@ -42,6 +42,7 @@ class ConfigBackupE2ETest {
       override fun before() {
         hiltRule.inject()
         preferences.clearPreferences()
+        E2ESession.restore()
       }
     }
 
@@ -49,15 +50,7 @@ class ConfigBackupE2ETest {
   val composeRule = createAndroidComposeRule<AppActivity>()
 
   private fun login() {
-    composeRule.onNodeWithTag("hostInput").performTextInput(DEMO_HOST)
-    composeRule.onNodeWithTag("usernameInput").performTextInput(DEMO_USERNAME)
-    composeRule.onNodeWithTag("passwordInput").performTextInput(DEMO_PASSWORD)
-    composeRule.onNodeWithTag("loginButton").performClick()
-
-    composeRule.waitUntilAtLeastOneExists(
-      matcher = hasTestTag("libraryScreen"),
-      timeoutMillis = TIMEOUT_MS,
-    )
+    composeRule.loginToLibrary()
   }
 
   private fun navigateToGeneralAdvancedSettings() {

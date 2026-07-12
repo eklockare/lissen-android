@@ -39,8 +39,12 @@ power-user extras below, welcome.
 - **Audiobooks only** — podcast support is removed to keep the app simple. If you
   listen to podcasts through Audiobookshelf, use the original Lissen.
 
-See [FORK_PLAN.md](FORK_PLAN.md) for the compact operating brief: current behavior,
-durable decisions, verification status, and maintenance notes.
+Project documentation is split by purpose:
+
+- [FORK_GUIDE.md](FORK_GUIDE.md) defines durable behavior and engineering rules.
+- [ROADMAP.md](ROADMAP.md) tracks active and conditional work.
+- [HISTORY.md](HISTORY.md) records completed fork milestones.
+- [UPSTREAM_REVIEWS.md](UPSTREAM_REVIEWS.md) records selective upstream maintenance.
 
 ### Install
 
@@ -76,8 +80,8 @@ English.
 
 ### Development
 
-This fork is developed in the open, largely with AI agents working from
-[FORK_PLAN.md](FORK_PLAN.md), with human review before merge.
+This fork is developed in the open, largely with AI agents working from the documented
+fork contract and roadmap, with human review before merge.
 
 ### Credit & License
 

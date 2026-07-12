@@ -23,5 +23,11 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Build gradle project
-        run: ./gradlew formatKotlin lintKotlin testDebugUnitTest assembleRelease
+      - name: Kotlin checks and unit tests
+        run: ./gradlew formatKotlin lintKotlin testDebugUnitTest
+
+      - name: Debug Android checks
+        run: ./gradlew assembleDebugAndroidTest lintDebug
+
+      - name: Release and personal assemblies
+        run: ./gradlew assembleRelease assemblePersonal

@@ -1,17 +1,20 @@
-# Lissen Fork — decisions, status, and maintenance
+# Lissen Fork Guide
 
-This is the operating brief for the permanently diverged personal fork of
-[GrakovNe/lissen-android](https://github.com/GrakovNe/lissen-android). Git history
-contains the implementation archaeology; this file records the behavior and decisions
-that future work must preserve.
+This is the operating contract for the permanently diverged personal fork of
+[GrakovNe/lissen-android](https://github.com/GrakovNe/lissen-android). It records the
+behavior and engineering decisions that future work must preserve.
 
 The fork targets one power user's large Audiobookshelf library. Design priorities are,
-in order: **reliability → simplicity → ownership**. Prefer fewer moving parts and delete
-obsolete code when a feature replaces it.
+in order: **reliability -> simplicity -> ownership**. Prefer fewer moving parts and
+delete obsolete code when a feature replaces it.
+
+Active work belongs in [ROADMAP.md](ROADMAP.md). Completed fork milestones live in
+[HISTORY.md](HISTORY.md), and upstream review decisions live in
+[UPSTREAM_REVIEWS.md](UPSTREAM_REVIEWS.md).
 
 ## Engineering rules
 
-- Architecture: `channel/` → `content/LissenMediaProvider.kt` → `viewmodel/` →
+- Architecture: `channel/` -> `content/LissenMediaProvider.kt` -> `viewmodel/` ->
   Compose screens. Persistent downloads and metadata live under
   `content/cache/persistent/`; preferences live in
   `persistence/preferences/LissenSharedPreferences.kt`.
@@ -35,7 +38,7 @@ obsolete code when a feature replaces it.
 - Do not rebase public `main`. Do not push, publish, sign, or create releases unless Kyle
   explicitly requests it.
 
-## Current product behavior
+## Product contract
 
 | Area | Durable behavior |
 |---|---|
@@ -57,10 +60,10 @@ obsolete code when a feature replaces it.
 | Composite covers | Series/folder/author mosaics use up to four tiles. Complete and partial composites persist via temporary-file replacement under an ordered-ID hash, empty cache files are rejected, and ID/order changes invalidate the mosaic. |
 | CI/metadata | Normal build CI uses GitHub-hosted runners. Instrumented tests are manually triggered on a hosted emulator. Fork-irrelevant store/funding art is removed; inherited phone screenshots remain reference assets only. |
 
-### Cache and offline boundaries
+## Cache and offline boundaries
 
-- Ordinary online thumbnails are disposable: Android or the in-app clear-cache action may
-  remove them, after which the next request refetches them.
+- Ordinary online thumbnails are disposable: Android or the in-app clear-cache action
+  may remove them, after which the next request refetches them.
 - Downloaded audio, metadata, and covers normally live in app-specific external files.
   When that storage is unavailable, the implementation falls back to internal
   `cacheDir`, which Android may evict.
@@ -80,42 +83,25 @@ obsolete code when a feature replaces it.
   is retried only after clear-cache, membership/order change, or future freshness
   invalidation.
 
-## Completion ledger
-
-| Package | Completed | Outcome |
-|---|---:|---|
-| WP-0 | 2026-07-07 | Consolidated upstream and fork branches onto `main`; enabled rerere and created `upstream-reviewed`. |
-| WP-1 | 2026-07-08 | Fork identity, versioning, launcher label, and README. |
-| WP-2 | 2026-07-07 | Shared three-state download model and icon. |
-| WP-3 | 2026-07-07 | Fixed player layout and scrollable chapter queue. |
-| WP-4 | 2026-07-08 | One-tap player download/stop/delete plus active speed/timer styling. |
-| WP-5 | 2026-07-07 | Timer presets and stepper; wheel removed. |
-| WP-6 | 2026-07-08 | ABS finished-state API plus local progress update. |
-| WP-7 | 2026-07-08 | Bulk download, mark-finished, and folder actions. |
-| WP-8 | 2026-07-08 | Safe folder wipe on actual server change. |
-| WP-9 | 2026-07-09 | Downloaded-first verification and cached created/updated sorting fix. |
-| WP-10 | 2026-07-09 | Dead-code, CI, resource, and metadata simplification sweep. |
-| WP-11 | 2026-07-08 | Live download indicators across library/recent/group surfaces. |
-| WP-12 | 2026-07-07 | Podcast implementation removed; book-library selection enforced. |
-| WP-13 | 2026-07-08 | Folder backup/restore with denormalized book snapshots. |
-| WP-14 | 2026-07-09 | All/Downloads home tabs, relocated library picker, correct folded paging. |
-| WP-15 | 2026-07-10 | Cover shimmer/offline correctness and author-cover identity. |
-| WP-16 | 2026-07-11 | Persistent composite mosaics, folder exclusivity in grouped feeds, and grouped downloaded-first ordering. |
-
-## Verification environment and status
+## Verification environment
 
 - Local AVD: `lissen_api34`, API 34 Google APIs x86_64, KVM accelerated. Use native
   Pixel 6 dimensions normally; set 1080px/480dpi for exact 360dp checks.
 - The public E2E fixture is `https://demo.lissenapp.org/` with `demo` / `demo`.
-- Tab, quick-settings toggle semantics, and shimmer component tests passed connected on
-  the AVD after WP-16 (8 focused tests on 2026-07-11).
-- The last full connected run (before WP-16) executed all 127 then-existing tests. Two
-  chapter-list assertions can be order-dependent because they rely on live demo playback
-  preparation; both pass alone. WP-16's grouped ordering, folder exclusion, paging, and
-  composite persistence are covered by focused JVM tests, not a later full connected run.
+- On 2026-07-12, all 130 connected tests passed on `lissen_api34`. The run includes
+  post-WP-16 grouping/folder coverage, Android Auto callback coverage, and permanent
+  player-queue layout coverage.
+- The E2E harness restores one captured authenticated session between tests and keeps
+  unauthenticated landscape/login assertions in a separate class. Player layout checks
+  target the permanent queue region rather than depending on mutable public-demo chapter
+  metadata.
+- On 2026-07-12, Kotlin lint/unit tests, Android lint, debug Android-test APK assembly,
+  release assembly, and personal assembly also passed locally.
 - Physical-device checks are handled by living with the app, not as a release gate.
 
-Operational checks when investigating a report:
+## Operational checks
+
+When investigating a report, cover the relevant parts of this list:
 
 - login/password/OAuth and install alongside upstream;
 - all grouping modes, folders, folder exclusivity, and multi-select actions;
@@ -125,39 +111,4 @@ Operational checks when investigating a report:
 - short-screen player layout, long titles, chapter centering, timer, speed, playback,
   progress sync, and kill/relaunch restoration;
 - folder backup/restore and same-server versus changed-server ownership;
-- Android Auto audiobook browsing.
-
-## Backlog and watch list
-
-- Namespace Coil and thumbnail-file keys by canonical server/account, entity kind, and
-  online/offline source to prevent cross-server stale artwork.
-- Use ABS width-aware cover endpoints for list thumbnails instead of fetching originals.
-- Add cover freshness/versioning and bounded retry/backoff for persistent failures.
-- Add a real cached-book fixture for the deferred library download-badge E2E assertion.
-- Revisit signing/distribution only if the app needs to leave this personal workflow.
-
-## Someday
-
-- Expand and harden the existing Android Auto audiobook support: exercise browse,
-  playback, reconnect, and offline/Downloads behavior on a real head unit or emulator,
-  then improve the current tree and controls where concrete gaps appear. This is not a
-  from-zero integration.
-
-## Upstream maintenance
-
-Do not merge upstream wholesale. Cherry-pick or manually port fixes from layers the fork
-still shares; skip conflicting product/UI direction.
-
-Per upstream review:
-
-1. `git fetch upstream`
-2. Inspect `git log --oneline --no-merges upstream-reviewed..upstream/main`.
-3. Prefer ABS API compatibility, playback/Media3, crash, security/dependency, and useful
-   translation fixes.
-4. Skip upstream UI redesigns, podcast work, CI/store metadata, and routine version bumps.
-5. If a valuable fix conflicts heavily, port the behavior manually and reference its SHA.
-6. Run the normal verification commands.
-7. Advance the marker with `git tag -f upstream-reviewed upstream/main` after review.
-
-`rerere` is enabled. Never rebase public `main`, and do not optimize fork work for
-upstreamability.
+- Android Auto browse, playback controls, reconnect, and offline behavior.

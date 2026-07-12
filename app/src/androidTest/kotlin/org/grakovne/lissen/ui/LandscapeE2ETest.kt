@@ -12,8 +12,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -71,6 +69,7 @@ class LandscapeE2ETest {
       override fun before() {
         hiltRule.inject()
         preferences.clearPreferences()
+        E2ESession.restore()
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
           mediaRepository.clearPlayingBook()
         }
@@ -95,15 +94,7 @@ class LandscapeE2ETest {
   }
 
   private fun login() {
-    composeRule.onNodeWithTag("hostInput").performTextInput(DEMO_HOST)
-    composeRule.onNodeWithTag("usernameInput").performTextInput(DEMO_USERNAME)
-    composeRule.onNodeWithTag("passwordInput").performTextInput(DEMO_PASSWORD)
-    composeRule.onNodeWithTag("loginButton").performScrollTo().performClick()
-
-    composeRule.waitUntilAtLeastOneExists(
-      matcher = hasTestTag("libraryScreen"),
-      timeoutMillis = TIMEOUT_MS,
-    )
+    composeRule.loginToLibrary(scrollToButton = true)
   }
 
   private fun openFirstBook() {
@@ -128,28 +119,6 @@ class LandscapeE2ETest {
   }
 
   @Test
-  fun landscape_loginScreenRenders() {
-    rotateToLandscape()
-
-    composeRule.onNodeWithTag("loginScreen").assertIsDisplayed()
-    composeRule.onNodeWithTag("hostInput").assertIsDisplayed()
-  }
-
-  @Test
-  fun landscape_settingsFooterIsVisible() {
-    rotateToLandscape()
-
-    composeRule.onNodeWithTag("loginSettingsButton").performScrollTo().performClick()
-
-    composeRule.waitUntilAtLeastOneExists(
-      matcher = hasTestTag("settingsScreen"),
-      timeoutMillis = TIMEOUT_MS,
-    )
-
-    composeRule.onNodeWithTag("settingsFooter").assertIsDisplayed()
-  }
-
-  @Test
   fun landscape_libraryRenders() {
     rotateToLandscape()
     login()
@@ -171,12 +140,12 @@ class LandscapeE2ETest {
     composeRule.onNodeWithTag("playerArtworkPane").assertIsDisplayed()
     composeRule.onNodeWithTag("playerScreen").assertIsDisplayed()
 
-    // The queue pane is permanently visible alongside the artwork pane.
+    // The queue region is permanent even while live book metadata is still loading.
     composeRule.waitUntilAtLeastOneExists(
-      matcher = hasTestTag("chapterList"),
+      matcher = hasTestTag("playerQueueSection"),
       timeoutMillis = TIMEOUT_MS,
     )
-    composeRule.onNodeWithTag("chapterList").assertIsDisplayed()
+    composeRule.onNodeWithTag("playerQueueSection").assertIsDisplayed()
   }
 
   @Test

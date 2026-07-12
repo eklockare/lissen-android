@@ -15,7 +15,6 @@ composeBom = "2026.06.00"
 compose = "1.7.8"
 loggingInterceptor = "5.4.0"
 material = "1.11.3"
-material3 = "1.4.0"
 materialVersion = "1.14.0"
 media3Exoplayer = "1.10.1"
 navigationCompose = "2.9.8"
@@ -78,7 +77,6 @@ androidx-compose-material-icons-extended = { module = "androidx.compose.material
 hoko-blur = { module = "io.github.hokofly:hoko-blur", version.ref = "hokoBlur" }
 logging-interceptor = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "loggingInterceptor" }
 material = { module = "com.google.android.material:material", version.ref = "materialVersion" }
-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3Session" }
