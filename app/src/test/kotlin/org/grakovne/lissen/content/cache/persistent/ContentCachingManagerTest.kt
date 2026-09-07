@@ -5,7 +5,6 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
-import okio.Buffer
 import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
@@ -44,13 +43,14 @@ class ContentCachingManagerTest {
     destination.writeText("old-cover")
     every { properties.provideBookCoverPath("book") } returns destination
     coEvery { channel.fetchBookCover("book") } returns
-      OperationResult.Success(Buffer().apply { writeUtf8("cover") })
+      OperationResult.Success(dir.resolve("fetched.tmp").apply { writeText("cover") })
 
     val result = manager.cacheBookCover(book(), channel)
 
     assertEquals(CacheStatus.Completed, result.status)
     assertTrue(destination.exists())
     assertEquals("cover", destination.readText())
+    assertFalse(dir.resolve("fetched.tmp").exists(), "streamed temp file is cleaned up")
   }
 
   @Test
@@ -78,7 +78,7 @@ class ContentCachingManagerTest {
     val destination = nonDirectory.resolve("cover.img")
     every { properties.provideBookCoverPath("book") } returns destination
     coEvery { channel.fetchBookCover("book") } returns
-      OperationResult.Success(Buffer().apply { writeUtf8("cover") })
+      OperationResult.Success(dir.resolve("fetched.tmp").apply { writeText("cover") })
 
     val result = manager.cacheBookCover(book(), channel)
 

@@ -11,7 +11,6 @@ import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.common.copyTo
 import org.grakovne.lissen.content.cache.common.findRelatedFiles
 import org.grakovne.lissen.content.cache.common.withBlur
-import org.grakovne.lissen.content.cache.common.writeToFile
 import org.grakovne.lissen.content.cache.persistent.api.CachedBookRepository
 import org.grakovne.lissen.content.cache.persistent.api.CachedLibraryRepository
 import org.grakovne.lissen.domain.BookFile
@@ -220,9 +219,13 @@ class ContentCachingManager
             onSuccess = { cover ->
               try {
                 file.parentFile?.mkdirs()
-                cover
-                  .withBlur(context)
-                  .writeToFile(tempFile)
+                val blurred = cover.withBlur(context)
+                try {
+                  blurred.copyTo(tempFile, overwrite = true)
+                } finally {
+                  if (blurred != cover) blurred.delete()
+                  cover.delete()
+                }
 
                 when (tempFile.renameTo(file)) {
                   true -> CacheState(CacheStatus.Completed)
@@ -256,9 +259,10 @@ class ContentCachingManager
                 try {
                   val dest = properties.provideAuthorImagePath(author.name)
                   dest.parentFile?.mkdirs()
-                  image
-                    .withBlur(context)
-                    .writeToFile(dest)
+                  val blurred = image.withBlur(context)
+                  blurred.copyTo(dest, overwrite = true)
+                  if (blurred != image) blurred.delete()
+                  image.delete()
                 } catch (ex: Exception) {
                   Timber.e("Unable to cache author image for ${author.name} due to: ${ex.message}")
                 }
