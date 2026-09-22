@@ -190,6 +190,7 @@ class SettingsViewModel
 
     fun logout() {
       Timber.d("User action: logout")
+      viewModelScope.launch { mediaChannel.clearCatalog() }
       preferences.clearPreferences()
     }
 

@@ -1,6 +1,7 @@
 package org.grakovne.lissen.viewmodel
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -440,6 +441,12 @@ class SettingsViewModelTest {
     fun `logout calls clearPreferences`() {
       viewModel.logout()
       verify { preferences.clearPreferences() }
+    }
+
+    @Test
+    fun `logout drops the local library catalog`() {
+      viewModel.logout()
+      coVerify { mediaChannel.clearCatalog() }
     }
   }
 

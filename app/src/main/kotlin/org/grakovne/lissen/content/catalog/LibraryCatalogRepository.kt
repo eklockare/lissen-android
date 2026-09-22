@@ -111,6 +111,14 @@ class LibraryCatalogRepository
       }
     }
 
+    /** Drops every catalog snapshot. Called on logout so another account never sees stale state. */
+    suspend fun clear() {
+      mutex.withLock {
+        current = null
+        store.clear()
+      }
+    }
+
     /** Applies a local finished-state change so hide-completed reacts without waiting for a sync. */
     suspend fun updateFinished(
       bookId: String,

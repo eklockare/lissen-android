@@ -486,6 +486,12 @@ class LissenMediaProvider
       }
     }
 
+    /** Logout: the catalog is server- and account-scoped, so it must not outlive the session. */
+    suspend fun clearCatalog() {
+      Timber.d("Clearing local library catalog")
+      catalogRepository.clear()
+    }
+
     suspend fun authorize(
       host: String,
       username: String,
