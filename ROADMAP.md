@@ -18,49 +18,11 @@ This roadmap contains only active or conditional work. Durable behavior belongs 
 
 | ID | Horizon | Status | Outcome |
 |---|---|---|---|
-| RM-4 | Next | Planned | Artwork cannot leak between server/account identities. |
-| RM-5 | Next | Planned | List artwork uses appropriately sized ABS responses. |
-| RM-6 | Next | Planned | Persistent artwork refreshes and recovers without retry loops. |
 | RM-7 | Next | In progress | Deferred coverage, dependency cleanup, and CI intent are resolved. |
 | RM-8 | Later | Conditional | Android Auto hardening follows observed head-unit gaps. |
 | RM-9 | Later | Conditional | Distribution changes only when the personal workflow changes. |
 
 ## Next
-
-### RM-4 - Namespace artwork caches by source identity
-
-**Why:** Current Coil and thumbnail-file keys can reuse stale artwork across servers or
-accounts when entity IDs overlap.
-
-**Scope:** Include canonical server/account identity, entity kind, and online/offline
-source in cache keys and persistent thumbnail paths. Provide safe compatibility behavior
-for existing cache files.
-
-**Acceptance:** Switching between servers with overlapping IDs never shows artwork from
-the previous server; downloaded artwork remains available offline; clear-cache behavior
-still works.
-
-### RM-5 - Request appropriately sized ABS thumbnails
-
-**Why:** List surfaces currently fetch original covers when a width-aware ABS endpoint
-can reduce network, decode, and storage cost.
-
-**Scope:** Select requested widths by display role while keeping downloaded full-quality
-cover behavior explicit.
-
-**Acceptance:** List covers use bounded-width requests, detail/player quality does not
-regress, and cached/downloaded cover behavior remains correct.
-
-### RM-6 - Add artwork freshness and bounded recovery
-
-**Why:** Persistent composites and downloaded covers deliberately favor stability, but
-they lack freshness/versioning and bounded retry for transient failures.
-
-**Scope:** Define invalidation inputs, persist a lightweight version/freshness marker,
-and add bounded retry/backoff without creating request loops.
-
-**Acceptance:** Updated server artwork eventually replaces stale persistent artwork;
-transient failures recover; permanent failures do not retry indefinitely.
 
 ### RM-7 - Close test and CI hygiene gaps
 

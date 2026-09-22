@@ -43,6 +43,7 @@ import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.BookDownloadState
 import org.grakovne.lissen.ui.components.AsyncShimmeringImage
 import org.grakovne.lissen.ui.components.BookCoverKey
+import org.grakovne.lissen.ui.components.CoverWidths
 import org.grakovne.lissen.ui.components.DownloadStateIcon
 import org.grakovne.lissen.ui.navigation.AppNavigationService
 
@@ -70,7 +71,7 @@ fun BookComposable(
     remember(book.id) {
       ImageRequest
         .Builder(context)
-        .data(BookCoverKey(book.id))
+        .data(BookCoverKey(book.id, CoverWidths.LIST))
         .build()
     }
 

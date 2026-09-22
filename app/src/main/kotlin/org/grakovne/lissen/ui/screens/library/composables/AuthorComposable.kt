@@ -49,6 +49,7 @@ import org.grakovne.lissen.domain.BookDownloadState
 import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.ui.components.AuthorCoverKey
 import org.grakovne.lissen.ui.components.CollectionCoverImage
+import org.grakovne.lissen.ui.components.CoverWidths
 import org.grakovne.lissen.ui.components.DownloadStateIcon
 import org.grakovne.lissen.ui.navigation.AppNavigationService
 
@@ -77,7 +78,7 @@ fun AuthorComposable(
     remember(author.id, author.name) {
       ImageRequest
         .Builder(context)
-        .data(AuthorCoverKey(author.id, author.name))
+        .data(AuthorCoverKey(author.id, author.name, CoverWidths.LIST))
         .build()
     }
 

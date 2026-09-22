@@ -11,6 +11,7 @@ import coil3.request.Options
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import org.grakovne.lissen.channel.common.OperationResult
+import org.grakovne.lissen.content.cache.common.CoverIdentity
 import org.grakovne.lissen.content.cache.temporary.SeriesCoverProvider
 
 data class SeriesCoverKey(
@@ -52,9 +53,18 @@ class SeriesCoverFetcherFactory(
   ): SeriesCoverFetcher = SeriesCoverFetcher(seriesCoverProvider, data)
 }
 
-class SeriesCoverKeyer : Keyer<SeriesCoverKey> {
+class SeriesCoverKeyer(
+  private val identity: CoverIdentity,
+) : Keyer<SeriesCoverKey> {
   override fun key(
     data: SeriesCoverKey,
     options: Options,
-  ): String = "series:${data.seriesId}:${data.coverItemIds.joinToString(",")}"
+  ): String =
+    coverCacheKey(
+      identity = identity,
+      kind = "series",
+      entityId = "${data.seriesId}:${data.coverItemIds.joinToString(",")}",
+      width = null,
+      options = options,
+    )
 }

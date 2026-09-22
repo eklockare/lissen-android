@@ -165,10 +165,15 @@ class LissenMediaProvider
       }
     }
 
-    suspend fun fetchBookCover(bookId: String): OperationResult<File> {
-      Timber.d("Fetching book cover: bookId=$bookId")
+    /** [width] bounds the ABS response for list-sized artwork; null asks for the original. */
+    suspend fun fetchBookCover(
+      bookId: String,
+      width: Int? = null,
+    ): OperationResult<File> {
+      Timber.d("Fetching book cover: bookId=$bookId, width=${width ?: "original"}")
       return when (useLocalCache()) {
         true -> {
+          // Downloaded covers are stored at full quality; width only shapes remote requests.
           localCacheRepository.fetchBookCover(bookId)
         }
 
@@ -176,13 +181,17 @@ class LissenMediaProvider
           cachedCoverProvider.provideCover(
             channel = providePreferredChannel(),
             itemId = bookId,
+            width = width,
           )
         }
       }
     }
 
-    suspend fun fetchAuthorCover(authorId: String): OperationResult<File> {
-      Timber.d("Fetching author cover: authorId=$authorId")
+    suspend fun fetchAuthorCover(
+      authorId: String,
+      width: Int? = null,
+    ): OperationResult<File> {
+      Timber.d("Fetching author cover: authorId=$authorId, width=${width ?: "original"}")
       return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchAuthorCover(authorId)
@@ -192,6 +201,7 @@ class LissenMediaProvider
           cachedCoverProvider.provideAuthorCover(
             channel = providePreferredChannel(),
             authorId = authorId,
+            width = width,
           )
         }
       }

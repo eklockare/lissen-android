@@ -49,6 +49,7 @@ import org.grakovne.lissen.domain.RecentBook
 import org.grakovne.lissen.ui.adaptive.recentBookItemWidth
 import org.grakovne.lissen.ui.components.AsyncShimmeringImage
 import org.grakovne.lissen.ui.components.BookCoverKey
+import org.grakovne.lissen.ui.components.CoverWidths
 import org.grakovne.lissen.ui.components.DownloadStateIcon
 import org.grakovne.lissen.ui.navigation.AppNavigationService
 import org.grakovne.lissen.viewmodel.LibraryViewModel
@@ -113,7 +114,7 @@ fun RecentBookItemComposable(
       remember(book.id) {
         ImageRequest
           .Builder(context)
-          .data(BookCoverKey(book.id))
+          .data(BookCoverKey(book.id, CoverWidths.CARD))
           .crossfade(300)
           .build()
       }

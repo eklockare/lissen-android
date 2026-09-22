@@ -41,6 +41,7 @@ separate upstream-review log.
 | RM-1 | 2026-07-12 | Ported upstream Android Auto playing-book registration and promoted configurable rewind/forward controls to the primary slots, with focused callback coverage. |
 | RM-2 | 2026-07-12 | Stabilized authenticated E2E setup, separated unauthenticated landscape coverage, and passed all 130 connected tests on `lissen_api34`. |
 | RM-3 | 2026-07-12 | Reviewed all 30 upstream commits through `3f3295c4`; adopted the relevant playback, E2E, warning, and test-lifecycle fixes and recorded every disposition. |
+| RM-4/5/6 | 2026-09-22 | Artwork pass: cache keys and cover file names namespaced by server+account identity, entity kind, width, and local/remote source; list surfaces request width-bounded ABS covers (~95% smaller); short-term covers and composites refresh past a 7-day TTL and back off exponentially after failures while still serving the stale image. |
 | RM-10 | 2026-09-21 | Reviewed all 144 upstream commits through `9b1e5ee9` by selective port (full merge rejected: Room schema 21/22 collision and preference split). Adopted Downloads-mode progress sync, wall-clock listened time, corrupted-duration guards, streamed covers, Android Auto resume, and the now-playing cover fix; five never-running tests restored. |
 
 RM-7 also advanced on 2026-07-12: the duplicate Material3 declaration was removed and
