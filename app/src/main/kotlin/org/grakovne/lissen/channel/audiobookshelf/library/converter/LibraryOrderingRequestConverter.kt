@@ -16,6 +16,8 @@ class LibraryOrderingRequestConverter
           LibraryOrderingOption.TITLE -> "media.metadata.title"
           LibraryOrderingOption.AUTHOR -> "media.metadata.authorName"
           LibraryOrderingOption.CREATED_AT -> "addedAt"
+          LibraryOrderingOption.PUBLISHED_YEAR -> "media.metadata.publishedYear"
+          LibraryOrderingOption.DURATION -> "media.duration"
           LibraryOrderingOption.UPDATED_AT -> "mtimeMs"
         }
 

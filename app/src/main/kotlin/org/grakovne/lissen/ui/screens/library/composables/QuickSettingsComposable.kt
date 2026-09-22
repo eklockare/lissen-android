@@ -25,11 +25,13 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material.icons.outlined.Update
@@ -222,7 +224,7 @@ fun QuickSettingsComposable(
               onClick = {
                 val newDirection =
                   when {
-                    !isSelected -> ASCENDING
+                    !isSelected -> option.defaultDirection
                     ordering.direction == ASCENDING -> DESCENDING
                     else -> ASCENDING
                   }
@@ -513,6 +515,8 @@ private fun LibraryOrderingOption.icon(): ImageVector =
     LibraryOrderingOption.TITLE -> Icons.Outlined.SortByAlpha
     LibraryOrderingOption.AUTHOR -> Icons.Outlined.Person
     LibraryOrderingOption.CREATED_AT -> Icons.Outlined.CalendarToday
+    LibraryOrderingOption.PUBLISHED_YEAR -> Icons.Outlined.Event
+    LibraryOrderingOption.DURATION -> Icons.Outlined.Schedule
     LibraryOrderingOption.UPDATED_AT -> Icons.Outlined.Update
   }
 
@@ -521,6 +525,8 @@ private fun LibraryOrderingOption.toLocalizedName(context: Context): String =
     LibraryOrderingOption.TITLE -> context.getString(R.string.settings_screen_library_ordering_title_option)
     LibraryOrderingOption.AUTHOR -> context.getString(R.string.settings_screen_library_ordering_author_option)
     LibraryOrderingOption.CREATED_AT -> context.getString(R.string.settings_screen_library_ordering_creation_date_option)
+    LibraryOrderingOption.PUBLISHED_YEAR -> context.getString(R.string.settings_screen_library_ordering_published_year_option)
+    LibraryOrderingOption.DURATION -> context.getString(R.string.settings_screen_library_ordering_duration_option)
     LibraryOrderingOption.UPDATED_AT -> context.getString(R.string.settings_screen_library_ordering_modification_date_option)
   }
 

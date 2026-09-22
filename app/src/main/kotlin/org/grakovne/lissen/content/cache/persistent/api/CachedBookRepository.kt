@@ -349,6 +349,8 @@ class CachedBookRepository
           LibraryOrderingOption.TITLE -> "title"
           LibraryOrderingOption.AUTHOR -> "author"
           LibraryOrderingOption.CREATED_AT -> "createdAt"
+          LibraryOrderingOption.PUBLISHED_YEAR -> "year"
+          LibraryOrderingOption.DURATION -> "duration"
           LibraryOrderingOption.UPDATED_AT -> "updatedAt"
         }
 

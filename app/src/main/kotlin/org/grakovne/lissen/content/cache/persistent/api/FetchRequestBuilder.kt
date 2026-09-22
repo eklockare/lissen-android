@@ -53,6 +53,7 @@ class FetchRequestBuilder {
         "title" -> "b.title"
         "author" -> "b.author"
         "duration" -> "b.duration"
+        "year" -> "CAST(b.year AS INTEGER)"
         "createdAt" -> "b.createdAt"
         "updatedAt" -> "b.updatedAt"
         else -> "b.title"

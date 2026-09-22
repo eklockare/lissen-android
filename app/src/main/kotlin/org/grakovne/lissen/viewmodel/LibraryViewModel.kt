@@ -32,6 +32,8 @@ import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.sortedBySeriesPosition
 import org.grakovne.lissen.common.sortedBySeriesThenPosition
 import org.grakovne.lissen.content.LissenMediaProvider
+import org.grakovne.lissen.content.catalog.LibraryCatalogRepository
+import org.grakovne.lissen.content.catalog.LibraryCatalogSyncTrigger
 import org.grakovne.lissen.content.folder.FolderRepository
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.LibraryEntry
@@ -41,6 +43,7 @@ import org.grakovne.lissen.persistence.preferences.LissenSharedPreferences
 import org.grakovne.lissen.ui.screens.library.paging.LibraryDefaultPagingSource
 import org.grakovne.lissen.ui.screens.library.paging.LibrarySearchPagingSource
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @HiltViewModel
@@ -51,8 +54,15 @@ class LibraryViewModel
     private val mediaChannel: LissenMediaProvider,
     private val preferences: LissenSharedPreferences,
     private val folderRepository: FolderRepository,
+    private val catalogRepository: LibraryCatalogRepository,
   ) : ViewModel() {
     internal var dispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    /** Pull-to-refresh: re-pull the whole catalog regardless of when it last synced. */
+    suspend fun syncCatalog() {
+      val libraryId = preferences.getPreferredLibrary()?.id ?: return
+      withContext(dispatcher) { mediaChannel.syncCatalog(libraryId) }
+    }
 
     val folders: StateFlow<List<LibraryEntry.FolderEntry>> =
       folderRepository
@@ -100,11 +110,22 @@ class LibraryViewModel
 
     private val prefetchSemaphore = Semaphore(MAX_CONCURRENT_PREFETCH)
 
+    private val resolvedGroupEntries = ConcurrentHashMap<String, LibraryEntry>()
+
     private val pageConfig =
       PagingConfig(
         pageSize = PAGE_SIZE,
         initialLoadSize = PAGE_SIZE,
         prefetchDistance = PAGE_SIZE,
+      )
+
+    // Library pages are slices of the in-memory catalog, so large pages cost nothing and keep a
+    // fast fling from ever outrunning the loader.
+    private val libraryPageConfig =
+      PagingConfig(
+        pageSize = LIBRARY_PAGE_SIZE,
+        initialLoadSize = LIBRARY_PAGE_SIZE,
+        prefetchDistance = LIBRARY_PAGE_SIZE,
       )
 
     fun getPager(isSearchRequested: Boolean) =
@@ -139,7 +160,7 @@ class LibraryViewModel
 
     private val libraryPager: Flow<PagingData<LibraryEntry>> by lazy {
       Pager(
-        config = pageConfig,
+        config = libraryPageConfig,
         pagingSourceFactory = {
           val source = LibraryDefaultPagingSource(preferences, mediaChannel) { _totalCount.value = it }
           defaultPagingSource = source
@@ -264,7 +285,18 @@ class LibraryViewModel
       }
     }
 
+    /** Series/author children came from the previous snapshot: drop them and re-resolve the open ones. */
+    private fun reloadResolvedGroups() {
+      val stale = resolvedGroupEntries.filterValues { it !is LibraryEntry.FolderEntry }
+      _groupBooks.value = _groupBooks.value - stale.keys
+      stale
+        .filterKeys { it in _expandedGroups.value }
+        .values
+        .forEach { entry -> viewModelScope.launch { fetchGroupBooks(entry) } }
+    }
+
     fun resetGroupExpansion() {
+      resolvedGroupEntries.clear()
       _expandedGroups.value = emptySet()
       _groupBooks.value = emptyMap()
       _groupLoading.value = emptySet()
@@ -285,6 +317,7 @@ class LibraryViewModel
       if (alreadyResolved(groupId)) {
         return
       }
+      resolvedGroupEntries[groupId] = entry
 
       if (entry is LibraryEntry.FolderEntry) {
         _groupLoading.value = _groupLoading.value + groupId
@@ -382,9 +415,29 @@ class LibraryViewModel
       }
     }
 
+    init {
+      // A background catalog sync that changed something refreshes the list in place; Paging's
+      // diffing keeps the scroll position. Expanded groups re-resolve against the new snapshot.
+      viewModelScope.launch {
+        catalogRepository.changes.collect { libraryId ->
+          if (libraryId != preferences.getPreferredLibrary()?.id) return@collect
+          reloadResolvedGroups()
+          refreshLibrary()
+        }
+      }
+
+      // Covers screens that open without a fresh process start (e.g. right after login).
+      viewModelScope.launch(dispatcher) {
+        preferences.getPreferredLibrary()?.id?.let {
+          mediaChannel.syncCatalog(it, minIntervalMillis = LibraryCatalogSyncTrigger.FOCUS_SYNC_MIN_INTERVAL_MILLIS)
+        }
+      }
+    }
+
     companion object {
       private const val EMPTY_SEARCH = ""
       private const val PAGE_SIZE = 20
+      private const val LIBRARY_PAGE_SIZE = 200
       private const val PAGE_SEARCH_SIZE = 50
       private const val SEARCH_DEBOUNCE_MILLIS = 300L
       private const val MAX_CONCURRENT_PREFETCH = 3

@@ -4,19 +4,17 @@ import android.net.Uri
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.grakovne.lissen.channel.audiobookshelf.Host
-import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.Bookmark
 import org.grakovne.lissen.domain.CreateBookmarkRequest
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.Library
-import org.grakovne.lissen.domain.LibraryEntry
+import org.grakovne.lissen.domain.LibraryCatalog
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PagedItems
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
 import org.grakovne.lissen.domain.RecentBook
-import org.grakovne.lissen.domain.asLibraryEntries
 
 interface MediaChannel {
   fun getLibraryType(): LibraryType
@@ -54,20 +52,8 @@ interface MediaChannel {
     pageNumber: Int,
   ): OperationResult<PagedItems<Book>>
 
-  suspend fun fetchLibrary(
-    libraryId: String,
-    pageSize: Int,
-    pageNumber: Int,
-    libraryGrouping: LibraryGrouping,
-  ): OperationResult<PagedItems<LibraryEntry>> =
-    fetchBooks(libraryId, pageSize, pageNumber)
-      .map { paged ->
-        PagedItems(
-          items = paged.items.map { LibraryEntry.BookEntry(it) },
-          currentPage = paged.currentPage,
-          totalItems = paged.totalItems,
-        )
-      }
+  /** The whole library in one snapshot, for local browsing. See [LibraryCatalog]. */
+  suspend fun fetchCatalog(libraryId: String): OperationResult<LibraryCatalog> = OperationResult.Error(OperationError.InternalError)
 
   suspend fun fetchSeriesItems(
     libraryId: String,

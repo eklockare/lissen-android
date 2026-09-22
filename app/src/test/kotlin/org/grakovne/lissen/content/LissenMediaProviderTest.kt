@@ -14,17 +14,22 @@ import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.LibraryGrouping
+import org.grakovne.lissen.common.LibraryOrderingConfiguration
 import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.LocalCacheRepository
 import org.grakovne.lissen.content.cache.temporary.CachedBookmarkProvider
 import org.grakovne.lissen.content.cache.temporary.CachedCoverProvider
+import org.grakovne.lissen.content.catalog.LibraryCatalogRepository
 import org.grakovne.lissen.content.folder.FolderRepository
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.BookAuthor
 import org.grakovne.lissen.domain.BookSeries
 import org.grakovne.lissen.domain.Bookmark
+import org.grakovne.lissen.domain.CatalogBook
+import org.grakovne.lissen.domain.CatalogSeries
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.Library
+import org.grakovne.lissen.domain.LibraryCatalog
 import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PagedItems
@@ -53,6 +58,7 @@ class LissenMediaProviderTest {
   private val mediaChannel = mockk<MediaChannel>(relaxed = true)
   private val authService = mockk<ChannelAuthService>(relaxed = true)
   private val networkService = mockk<NetworkService>(relaxed = true)
+  private val catalogRepository = mockk<LibraryCatalogRepository>(relaxed = true)
   private val offline = MutableStateFlow(false)
 
   private lateinit var provider: LissenMediaProvider
@@ -63,6 +69,8 @@ class LissenMediaProviderTest {
     every { channelProvider.provideChannelAuth() } returns authService
     offline.value = false
     every { networkService.offline } returns offline
+    coEvery { catalogRepository.cached(any()) } returns null
+    every { preferences.getLibraryOrdering() } returns LibraryOrderingConfiguration.default
     provider =
       LissenMediaProvider(
         preferences,
@@ -72,6 +80,7 @@ class LissenMediaProviderTest {
         cachedBookmarkProvider,
         folderRepository,
         networkService,
+        catalogRepository,
       )
   }
 
@@ -269,17 +278,17 @@ class LissenMediaProviderTest {
       }
 
     @Test
-    fun `uses channel when force cache disabled`() =
+    fun `uses the catalog when force cache disabled`() =
       runBlocking {
-        val paged = PagedItems(items = listOf<Book>(), currentPage = 0, totalItems = 0)
         every { preferences.isForceCache() } returns false
-        coEvery {
-          mediaChannel.fetchBooks(libraryId = "l1", pageSize = 10, pageNumber = 0)
-        } returns OperationResult.Success(paged)
+        coEvery { folderRepository.foldedBookIds() } returns emptySet()
+        coEvery { catalogRepository.get("l1") } returns OperationResult.Success(catalog("b1", "b2", "b3"))
 
-        provider.fetchBooks("l1", 10, 0)
+        val page = (provider.fetchBooks("l1", 2, 1) as OperationResult.Success).data
 
-        coVerify { mediaChannel.fetchBooks("l1", 10, 0) }
+        assertEquals(listOf("b3"), page.items.map { it.id })
+        assertEquals(3, page.totalItems)
+        coVerify(exactly = 0) { mediaChannel.fetchBooks(any(), any(), any()) }
       }
   }
 
@@ -309,7 +318,7 @@ class LissenMediaProviderTest {
         assertEquals(cached, data)
         assertEquals(listOf("foldered-1"), data.items.bookIds())
         coVerify(exactly = 1) { localCacheRepository.fetchLibrary("l1", 10, 0, LibraryGrouping.NONE) }
-        coVerify(exactly = 0) { mediaChannel.fetchLibrary(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { catalogRepository.get(any()) }
         coVerify(exactly = 0) { folderRepository.foldedBookIds() }
       }
 
@@ -340,410 +349,73 @@ class LissenMediaProviderTest {
 
         assertEquals(grouped, (result as OperationResult.Success).data)
         coVerify(exactly = 1) { localCacheRepository.fetchLibrary("l1", 10, 0, LibraryGrouping.AUTHOR) }
-        coVerify(exactly = 0) { mediaChannel.fetchLibrary(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { catalogRepository.get(any()) }
       }
 
     @Test
-    fun `remote flat library fills first page after hiding folded books`() =
+    fun `online library is sliced from the catalog with folded books hidden`() =
       runBlocking {
-        val remote =
-          PagedItems<LibraryEntry>(
-            items =
-              listOf("folded-1", "visible-1", "folded-2", "visible-2", "visible-3", "visible-4")
-                .map { LibraryEntry.BookEntry(book(it)) },
-            currentPage = 0,
-            totalItems = 6,
-          )
-
         every { preferences.isForceCache() } returns false
         every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns false
-        coEvery { folderRepository.foldedBookIds() } returns setOf("folded-1", "folded-2")
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 6, 0, LibraryGrouping.NONE)
-        } returns OperationResult.Success(remote)
+        coEvery { folderRepository.foldedBookIds() } returns setOf("b2")
+        coEvery { catalogRepository.get("l1") } returns
+          OperationResult.Success(catalog("b1", "b2", "b3", "b4"))
 
-        val result = provider.fetchLibrary("l1", pageSize = 4, pageNumber = 0)
-        val page = (result as OperationResult.Success).data
+        val first = (provider.fetchLibrary("l1", pageSize = 2, pageNumber = 0) as OperationResult.Success).data
+        val second = (provider.fetchLibrary("l1", pageSize = 2, pageNumber = 1) as OperationResult.Success).data
 
-        assertEquals(listOf("visible-1", "visible-2", "visible-3", "visible-4"), page.items.bookIds())
-        assertEquals(0, page.currentPage)
-        assertEquals(6, page.totalItems)
+        assertEquals(listOf("b1", "b3"), first.items.bookIds())
+        assertEquals(listOf("b4"), second.items.bookIds())
+        assertEquals(3, first.totalItems)
+        coVerify(exactly = 0) { mediaChannel.fetchBooks(any(), any(), any()) }
       }
 
     @Test
-    fun `remote flat library fills later page whose original slice is entirely folded`() =
+    fun `online library puts downloaded books first when enabled`() =
       runBlocking {
-        val remote =
-          PagedItems<LibraryEntry>(
-            items =
-              listOf("visible-1", "visible-2", "folded-1", "folded-2", "visible-3", "visible-4")
-                .map { LibraryEntry.BookEntry(book(it)) },
-            currentPage = 0,
-            totalItems = 6,
-          )
-
         every { preferences.isForceCache() } returns false
         every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns false
-        coEvery { folderRepository.foldedBookIds() } returns setOf("folded-1", "folded-2")
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 6, 0, LibraryGrouping.NONE)
-        } returns OperationResult.Success(remote)
-
-        val result = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 1)
-        val page = (result as OperationResult.Success).data
-
-        assertEquals(listOf("visible-3", "visible-4"), page.items.bookIds())
-        assertEquals(1, page.currentPage)
-        assertEquals(6, page.totalItems)
-      }
-
-    @Test
-    fun `remote flat library keeps server total when folded ID is stale`() =
-      runBlocking {
-        val remote =
-          PagedItems<LibraryEntry>(
-            items =
-              listOf("visible-1", "visible-2")
-                .map { LibraryEntry.BookEntry(book(it)) },
-            currentPage = 0,
-            totalItems = 2,
-          )
-
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns false
-        coEvery { folderRepository.foldedBookIds() } returns setOf("stale-from-other-library")
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 3, 0, LibraryGrouping.NONE)
-        } returns OperationResult.Success(remote)
-
-        val result = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 0)
-        val page = (result as OperationResult.Success).data
-
-        assertEquals(listOf("visible-1", "visible-2"), page.items.bookIds())
-        assertEquals(2, page.totalItems)
-      }
-
-    @Test
-    fun `remote flat library preserves direct paging when no books are folded`() =
-      runBlocking {
-        val remote =
-          PagedItems<LibraryEntry>(
-            items = listOf(LibraryEntry.BookEntry(book("visible-3"))),
-            currentPage = 1,
-            totalItems = 3,
-          )
-
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns false
+        every { preferences.getDownloadedFirst() } returns true
         coEvery { folderRepository.foldedBookIds() } returns emptySet()
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 2, 1, LibraryGrouping.NONE)
-        } returns OperationResult.Success(remote)
+        coEvery { localCacheRepository.fetchCachedBookIds() } returns setOf("b3")
+        coEvery { catalogRepository.get("l1") } returns OperationResult.Success(catalog("b1", "b2", "b3"))
 
-        val result = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 1)
+        val page = (provider.fetchLibrary("l1", pageSize = 10, pageNumber = 0) as OperationResult.Success).data
 
-        assertEquals(remote, (result as OperationResult.Success).data)
-        coVerify(exactly = 1) { mediaChannel.fetchLibrary("l1", 2, 1, LibraryGrouping.NONE) }
+        assertEquals(listOf("b3", "b1", "b2"), page.items.bookIds())
       }
 
     @Test
-    fun `downloaded first returns cached books before remote books on first page`() =
+    fun `falls back to downloaded books when the catalog cannot be fetched`() =
       runBlocking {
-        val cached = listOf(book("cached-1"), book("cached-2"))
-        val remote =
-          listOf(
-            LibraryEntry.BookEntry(book("remote-1")),
-            LibraryEntry.BookEntry(book("cached-1")),
-            LibraryEntry.BookEntry(book("remote-2")),
-          )
-
+        val cached = PagedItems<LibraryEntry>(listOf(LibraryEntry.BookEntry(book("d1"))), 0, 1)
         every { preferences.isForceCache() } returns false
         every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { localCacheRepository.fetchCachedBooks("l1") } returns cached
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 3, 0, LibraryGrouping.NONE)
-        } returns OperationResult.Success(PagedItems(remote, currentPage = 0, totalItems = 5))
-
-        val result = provider.fetchLibrary("l1", pageSize = 3, pageNumber = 0)
-
-        assertEquals(
-          listOf("cached-1", "cached-2", "remote-1"),
-          (result as OperationResult.Success).data.items.bookIds(),
-        )
-      }
-
-    @Test
-    fun `downloaded first uses global ordering across later pages`() =
-      runBlocking {
-        val cached = listOf(book("cached-1"), book("cached-2"))
-        val remote =
-          listOf(
-            LibraryEntry.BookEntry(book("remote-1")),
-            LibraryEntry.BookEntry(book("cached-1")),
-            LibraryEntry.BookEntry(book("remote-2")),
-            LibraryEntry.BookEntry(book("cached-2")),
-            LibraryEntry.BookEntry(book("remote-3")),
-            LibraryEntry.BookEntry(book("remote-4")),
-          )
-
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { localCacheRepository.fetchCachedBooks("l1") } returns cached
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 6, 0, LibraryGrouping.NONE)
-        } returns OperationResult.Success(PagedItems(remote, currentPage = 0, totalItems = 6))
-
-        val result = provider.fetchLibrary("l1", pageSize = 3, pageNumber = 1)
-
-        assertEquals(
-          listOf("remote-2", "remote-3", "remote-4"),
-          (result as OperationResult.Success).data.items.bookIds(),
-        )
-      }
-
-    @Test
-    fun `downloaded first overfetches folded books and preserves server total`() =
-      runBlocking {
-        val cached = listOf(book("cached-1"))
-        val remote =
-          listOf(
-            LibraryEntry.BookEntry(book("folded-1")),
-            LibraryEntry.BookEntry(book("cached-1")),
-            LibraryEntry.BookEntry(book("folded-2")),
-            LibraryEntry.BookEntry(book("remote-1")),
-          )
-
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.NONE
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { folderRepository.foldedBookIds() } returns setOf("folded-1", "folded-2")
-        coEvery { localCacheRepository.fetchCachedBooks("l1") } returns cached
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 4, 0, LibraryGrouping.NONE)
-        } returns OperationResult.Success(PagedItems(remote, currentPage = 0, totalItems = 4))
-
-        val result = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 0)
-        val page = (result as OperationResult.Success).data
-
-        assertEquals(listOf("cached-1", "remote-1"), page.items.bookIds())
-        assertEquals(0, page.currentPage)
-        assertEquals(4, page.totalItems)
-        coVerify(exactly = 1) { mediaChannel.fetchLibrary("l1", 4, 0, LibraryGrouping.NONE) }
-      }
-
-    @ParameterizedTest
-    @EnumSource(
-      value = LibraryGrouping::class,
-      names = ["SERIES", "AUTHOR", "AUTHOR_SMART"],
-    )
-    fun `grouped downloaded first prioritizes matching groups and hides standalone folder books`(grouping: LibraryGrouping) =
-      runBlocking {
-        val downloadedEntry =
-          when (grouping) {
-            LibraryGrouping.SERIES -> {
-              LibraryEntry.SeriesEntry(
-                id = "series-downloaded",
-                title = "Downloaded Group",
-                author = null,
-                bookCount = 2,
-                coverItemIds = emptyList(),
-              )
-            }
-
-            else -> {
-              LibraryEntry.AuthorEntry(id = "author-downloaded", name = "Downloaded Group", bookCount = 20)
-            }
-          }
-        val otherEntry =
-          when (grouping) {
-            LibraryGrouping.SERIES -> {
-              LibraryEntry.SeriesEntry(
-                id = "series-other",
-                title = "Other Group",
-                author = null,
-                bookCount = 2,
-                coverItemIds = emptyList(),
-              )
-            }
-
-            else -> {
-              LibraryEntry.AuthorEntry(id = "author-other", name = "Other Group", bookCount = 20)
-            }
-          }
-        val grouped =
-          PagedItems<LibraryEntry>(
-            items =
-              listOf(
-                otherEntry,
-                LibraryEntry.BookEntry(book("foldered-standalone")),
-                downloadedEntry,
-              ),
-            currentPage = 0,
-            totalItems = 3,
-          )
-        val cached =
-          when (grouping) {
-            LibraryGrouping.SERIES -> {
-              detailedItem("cached-1").copy(
-                libraryId = "l1",
-                series = listOf(BookSeries(serialNumber = null, name = "Different display name", id = "series-downloaded")),
-              )
-            }
-
-            else -> {
-              detailedItem("cached-1").copy(
-                libraryId = "l1",
-                author = "Primary Author, Downloaded Group",
-                authors = listOf(BookAuthor(id = "author-downloaded", name = "Different display name")),
-              )
-            }
-          }
-
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns grouping
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { folderRepository.foldedBookIds() } returns setOf("foldered-standalone")
-        coEvery { localCacheRepository.fetchDetailedItems() } returns
-          OperationResult.Success(PagedItems(listOf(cached), currentPage = 0, totalItems = 1))
-        coEvery {
-          mediaChannel.fetchLibrary("l1", 10, 0, grouping)
-        } returns OperationResult.Success(grouped)
+        coEvery { catalogRepository.get("l1") } returns OperationResult.Error(OperationError.NetworkError)
+        coEvery { localCacheRepository.fetchLibrary("l1", 10, 0, LibraryGrouping.NONE) } returns
+          OperationResult.Success(cached)
 
         val result = provider.fetchLibrary("l1", pageSize = 10, pageNumber = 0)
-        val page = (result as OperationResult.Success).data
 
-        assertEquals(emptyList<String>(), page.items.bookIds())
-        assertEquals(listOf(downloadedEntry, otherEntry), page.items)
-        coVerify(exactly = 1) { localCacheRepository.fetchDetailedItems() }
-        coVerify(exactly = 1) { folderRepository.foldedBookIds() }
-        coVerify(exactly = 1) { mediaChannel.fetchLibrary("l1", 10, 0, grouping) }
+        assertEquals(cached, (result as OperationResult.Success).data)
       }
 
     @Test
-    fun `grouped downloaded first fetches all headers before slicing a later page`() =
+    fun `series expansion reads the catalog when one is cached`() =
       runBlocking {
-        fun series(id: String) = LibraryEntry.SeriesEntry(id = id, title = id, author = null, bookCount = 1, coverItemIds = emptyList())
-
-        val all = listOf(series("group-1"), series("group-2"), series("group-3"), series("group-4"))
         every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.SERIES
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { folderRepository.foldedBookIds() } returns emptySet()
-        coEvery { localCacheRepository.fetchDetailedItems() } returns
-          OperationResult.Success(
-            PagedItems(
-              listOf(
-                detailedItem("cached-1").copy(
-                  libraryId = "l1",
-                  series = listOf(BookSeries(serialNumber = null, name = "group-4", id = "series-id")),
-                ),
-              ),
-              currentPage = 0,
-              totalItems = 1,
-            ),
-          )
-        coEvery { mediaChannel.fetchLibrary("l1", 2, 0, LibraryGrouping.SERIES) } returns
-          OperationResult.Success(PagedItems(all.take(2), currentPage = 0, totalItems = 4))
-        coEvery { mediaChannel.fetchLibrary("l1", 4, 0, LibraryGrouping.SERIES) } returns
-          OperationResult.Success(PagedItems(all, currentPage = 0, totalItems = 4))
+        coEvery { folderRepository.foldedBookIds() } returns setOf("b2")
+        coEvery { catalogRepository.cached("l1") } returns
+          catalog("b1", "b2", "b3").copy(series = listOf(CatalogSeries("s1", "Saga", "Saga", listOf("b3", "b2", "b1"))))
 
-        val firstPage = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 0)
-        val secondPage = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 1)
+        val result = provider.fetchSeriesItems("l1", "s1")
 
-        assertEquals(
-          listOf("group-4", "group-1"),
-          (firstPage as OperationResult.Success)
-            .data.items
-            .filterIsInstance<LibraryEntry.SeriesEntry>()
-            .map { it.id },
-        )
-        assertEquals(
-          listOf("group-2", "group-3"),
-          (secondPage as OperationResult.Success)
-            .data.items
-            .filterIsInstance<LibraryEntry.SeriesEntry>()
-            .map { it.id },
-        )
+        assertEquals(listOf("b3", "b1"), (result as OperationResult.Success).data.map { it.id })
+        coVerify(exactly = 0) { mediaChannel.fetchSeriesItems(any(), any()) }
       }
 
     @Test
-    fun `author smart reports the flattened logical entry count`() =
-      runBlocking {
-        val entries =
-          listOf(
-            LibraryEntry.AuthorEntry(id = "large-author", name = "Large Author", bookCount = 20),
-            LibraryEntry.BookEntry(book("small-author-book-1")),
-            LibraryEntry.BookEntry(book("small-author-book-2")),
-          )
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.AUTHOR_SMART
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { folderRepository.foldedBookIds() } returns emptySet()
-        coEvery { localCacheRepository.fetchDetailedItems() } returns
-          OperationResult.Success(
-            PagedItems(listOf(detailedItem("small-author-book-2").copy(libraryId = "l1")), currentPage = 0, totalItems = 1),
-          )
-        coEvery { mediaChannel.fetchLibrary("l1", 10, 0, LibraryGrouping.AUTHOR_SMART) } returns
-          OperationResult.Success(PagedItems(entries, currentPage = 0, totalItems = 2))
-
-        val result = provider.fetchLibrary("l1", pageSize = 10, pageNumber = 0)
-        val page = (result as OperationResult.Success).data
-
-        assertEquals(3, page.totalItems)
-        assertEquals(
-          listOf("small-author-book-2", "large-author", "small-author-book-1"),
-          page.items.map {
-            when (it) {
-              is LibraryEntry.BookEntry -> it.book.id
-              is LibraryEntry.AuthorEntry -> it.id
-              else -> error("Unexpected entry: $it")
-            }
-          },
-        )
-      }
-
-    @Test
-    fun `author smart without downloaded first filters folded flattened books before paging`() =
-      runBlocking {
-        val author = LibraryEntry.AuthorEntry(id = "large-author", name = "Large Author", bookCount = 20)
-        val allEntries =
-          listOf(
-            LibraryEntry.BookEntry(book("folded-small-author-book")),
-            LibraryEntry.BookEntry(book("visible-small-author-book-1")),
-            LibraryEntry.BookEntry(book("visible-small-author-book-2")),
-            author,
-            LibraryEntry.BookEntry(book("visible-small-author-book-3")),
-          )
-        every { preferences.isForceCache() } returns false
-        every { preferences.getLibraryGrouping() } returns LibraryGrouping.AUTHOR_SMART
-        every { preferences.getDownloadedFirst() } returns false
-        coEvery { folderRepository.foldedBookIds() } returns setOf("folded-small-author-book")
-        coEvery { mediaChannel.fetchLibrary("l1", 2, 0, LibraryGrouping.AUTHOR_SMART) } returns
-          OperationResult.Success(PagedItems(allEntries.take(3), currentPage = 0, totalItems = 3))
-        coEvery { mediaChannel.fetchLibrary("l1", 3, 0, LibraryGrouping.AUTHOR_SMART) } returns
-          OperationResult.Success(PagedItems(allEntries, currentPage = 0, totalItems = 3))
-
-        val firstPage = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 0)
-        val secondPage = provider.fetchLibrary("l1", pageSize = 2, pageNumber = 1)
-
-        assertEquals(
-          listOf("visible-small-author-book-1", "visible-small-author-book-2"),
-          (firstPage as OperationResult.Success).data.items.bookIds(),
-        )
-        val second = (secondPage as OperationResult.Success).data
-        assertEquals(listOf(author, LibraryEntry.BookEntry(book("visible-small-author-book-3"))), second.items)
-        assertEquals(4, second.totalItems)
-        coVerify(exactly = 0) { localCacheRepository.fetchDetailedItems() }
-      }
-
-    @Test
-    fun `series expansion hides books that belong to local folders`() =
+    fun `series expansion hides books that belong to local folders without a catalog`() =
       runBlocking {
         every { preferences.isForceCache() } returns false
         coEvery { folderRepository.foldedBookIds() } returns setOf("foldered-1")
@@ -756,37 +428,7 @@ class LissenMediaProviderTest {
       }
 
     @Test
-    fun `series expansion prioritizes downloaded books without changing secondary order`() =
-      runBlocking {
-        every { preferences.isForceCache() } returns false
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { folderRepository.foldedBookIds() } returns emptySet()
-        coEvery { localCacheRepository.fetchDetailedItems() } returns
-          OperationResult.Success(
-            PagedItems(
-              listOf(
-                detailedItem("downloaded-2").copy(libraryId = "l1"),
-                detailedItem("downloaded-1").copy(libraryId = "l1"),
-              ),
-              currentPage = 0,
-              totalItems = 2,
-            ),
-          )
-        coEvery { mediaChannel.fetchSeriesItems("l1", "series-1") } returns
-          OperationResult.Success(
-            listOf(book("remote-1"), book("downloaded-1"), book("remote-2"), book("downloaded-2")),
-          )
-
-        val result = provider.fetchSeriesItems("l1", "series-1")
-
-        assertEquals(
-          listOf("downloaded-1", "downloaded-2", "remote-1", "remote-2"),
-          (result as OperationResult.Success).data.map { it.id },
-        )
-      }
-
-    @Test
-    fun `author expansion hides books that belong to local folders`() =
+    fun `author expansion hides books that belong to local folders without a catalog`() =
       runBlocking {
         every { preferences.isForceCache() } returns false
         coEvery { folderRepository.foldedBookIds() } returns setOf("foldered-1")
@@ -796,36 +438,6 @@ class LissenMediaProviderTest {
         val result = provider.fetchAuthorBooks("l1", "author-1")
 
         assertEquals(listOf("visible-1"), (result as OperationResult.Success).data.map { it.id })
-      }
-
-    @Test
-    fun `author expansion prioritizes downloaded books without changing secondary order`() =
-      runBlocking {
-        every { preferences.isForceCache() } returns false
-        every { preferences.getDownloadedFirst() } returns true
-        coEvery { folderRepository.foldedBookIds() } returns emptySet()
-        coEvery { localCacheRepository.fetchDetailedItems() } returns
-          OperationResult.Success(
-            PagedItems(
-              listOf(
-                detailedItem("downloaded-2").copy(libraryId = "l1"),
-                detailedItem("downloaded-1").copy(libraryId = "l1"),
-              ),
-              currentPage = 0,
-              totalItems = 2,
-            ),
-          )
-        coEvery { mediaChannel.fetchAuthorBooks("l1", "author-1") } returns
-          OperationResult.Success(
-            listOf(book("remote-1"), book("downloaded-1"), book("remote-2"), book("downloaded-2")),
-          )
-
-        val result = provider.fetchAuthorBooks("l1", "author-1")
-
-        assertEquals(
-          listOf("downloaded-1", "downloaded-2", "remote-1", "remote-2"),
-          (result as OperationResult.Success).data.map { it.id },
-        )
       }
   }
 
@@ -846,7 +458,20 @@ class LissenMediaProviderTest {
       }
 
     @Test
-    fun `uses channel when force cache disabled`() =
+    fun `searches the catalog locally when one is cached`() =
+      runBlocking {
+        every { preferences.isForceCache() } returns false
+        coEvery { folderRepository.foldedBookIds() } returns setOf("b2")
+        coEvery { catalogRepository.cached("l1") } returns catalog("b1", "b2", "b3")
+
+        val result = provider.searchBooks("l1", "book b", 10)
+
+        assertEquals(listOf("b1", "b3"), (result as OperationResult.Success).data.map { it.id })
+        coVerify(exactly = 0) { mediaChannel.searchBooks(any(), any(), any()) }
+      }
+
+    @Test
+    fun `uses channel when no catalog is cached`() =
       runBlocking {
         every { preferences.isForceCache() } returns false
         coEvery { folderRepository.foldedBookIds() } returns emptySet()
@@ -860,7 +485,7 @@ class LissenMediaProviderTest {
       }
 
     @Test
-    fun `online search hides books that belong to local folders`() =
+    fun `channel search hides books that belong to local folders`() =
       runBlocking {
         every { preferences.isForceCache() } returns false
         coEvery { folderRepository.foldedBookIds() } returns setOf("foldered-1")
@@ -1265,6 +890,32 @@ class LissenMediaProviderTest {
       subtitle = null,
       series = null,
       author = "Author",
+    )
+
+  private fun catalog(vararg ids: String) =
+    LibraryCatalog(
+      libraryId = "l1",
+      books =
+        ids.map { id ->
+          CatalogBook(
+            id = id,
+            title = "Book $id",
+            titleSort = "Book $id",
+            subtitle = null,
+            author = "Author",
+            authorSort = "Author",
+            series = null,
+            narrator = null,
+            publishedYear = null,
+            duration = 0.0,
+            addedAt = 0L,
+            updatedAt = 0L,
+          )
+        },
+      series = emptyList(),
+      authors = emptyList(),
+      finishedBookIds = emptySet(),
+      fetchedAt = 0L,
     )
 
   private fun List<LibraryEntry>.bookIds(): List<String> =

@@ -197,6 +197,10 @@ fun LibraryScreen(
         }
 
       withMinimumTime(minimumTime) {
+        if (showPullRefreshing) {
+          libraryViewModel.syncCatalog()
+        }
+
         listOf(
           async { settingsViewModel.fetchLibraries() },
           async { libraryViewModel.refreshLibrary() },

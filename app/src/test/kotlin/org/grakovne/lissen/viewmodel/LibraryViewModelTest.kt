@@ -6,6 +6,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.setMain
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.content.LissenMediaProvider
+import org.grakovne.lissen.content.catalog.LibraryCatalogRepository
 import org.grakovne.lissen.content.folder.FolderRepository
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.Library
@@ -36,12 +38,14 @@ class LibraryViewModelTest {
   private val preferences = mockk<LissenSharedPreferences>(relaxed = true)
   private val mediaChannel = mockk<LissenMediaProvider>(relaxed = true)
   private val folderRepository = mockk<FolderRepository>(relaxed = true)
+  private val catalogRepository = mockk<LibraryCatalogRepository>(relaxed = true)
   private lateinit var viewModel: LibraryViewModel
 
   @BeforeEach
   fun setup() {
     Dispatchers.setMain(testDispatcher)
-    viewModel = LibraryViewModel(mediaChannel, preferences, folderRepository)
+    every { catalogRepository.changes } returns MutableSharedFlow()
+    viewModel = LibraryViewModel(mediaChannel, preferences, folderRepository, catalogRepository)
     viewModel.dispatcher = testDispatcher
   }
 

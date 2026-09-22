@@ -22,6 +22,7 @@ import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsBatc
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsBatchResponse
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibrarySearchResponse
+import org.grakovne.lissen.channel.audiobookshelf.library.model.LibrarySeriesPageResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -95,6 +96,14 @@ interface AudiobookshelfApiClient {
     @Query("sort") sort: String,
     @Query("desc") desc: String,
   ): Response<LibraryAuthorsResponse>
+
+  @GET("api/libraries/{libraryId}/series")
+  suspend fun fetchLibrarySeries(
+    @Path("libraryId") libraryId: String,
+    @Query("limit") limit: Int,
+    @Query("page") page: Int,
+    @Query("minified") minified: String = "1",
+  ): Response<LibrarySeriesPageResponse>
 
   @GET("api/libraries/{libraryId}/search")
   suspend fun searchLibraryItems(

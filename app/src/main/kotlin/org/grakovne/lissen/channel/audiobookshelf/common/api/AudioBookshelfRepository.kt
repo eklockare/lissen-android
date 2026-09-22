@@ -24,6 +24,7 @@ import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsBatc
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsBatchResponse
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibrarySearchResponse
+import org.grakovne.lissen.channel.audiobookshelf.library.model.LibrarySeriesPageResponse
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.domain.Bookmark
 import org.grakovne.lissen.domain.CreateBookmarkRequest
@@ -105,6 +106,19 @@ class AudioBookshelfRepository
           page = pageNumber,
           sort = "name",
           desc = "0",
+        )
+      }
+
+    suspend fun fetchLibrarySeries(
+      libraryId: String,
+      pageSize: Int,
+      pageNumber: Int,
+    ): OperationResult<LibrarySeriesPageResponse> =
+      audioBookShelfApiService.makeRequest {
+        it.fetchLibrarySeries(
+          libraryId = libraryId,
+          limit = pageSize,
+          page = pageNumber,
         )
       }
 

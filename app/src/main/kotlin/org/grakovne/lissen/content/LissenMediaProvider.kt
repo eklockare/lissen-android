@@ -6,16 +6,18 @@ import org.grakovne.lissen.channel.common.ChannelAuthService
 import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
-import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.LocalCacheRepository
 import org.grakovne.lissen.content.cache.temporary.CachedBookmarkProvider
 import org.grakovne.lissen.content.cache.temporary.CachedCoverProvider
+import org.grakovne.lissen.content.catalog.LibraryCatalogQuery
+import org.grakovne.lissen.content.catalog.LibraryCatalogRepository
 import org.grakovne.lissen.content.folder.FolderRepository
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.Bookmark
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.Library
+import org.grakovne.lissen.domain.LibraryCatalog
 import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PagedItems
@@ -41,6 +43,7 @@ class LissenMediaProvider
     private val cachedBookmarkProvider: CachedBookmarkProvider,
     private val folderRepository: FolderRepository,
     private val networkService: NetworkService,
+    private val catalogRepository: LibraryCatalogRepository,
   ) {
     suspend fun dropBookmark(bookmark: Bookmark) {
       Timber.d("Dropping bookmark for ${bookmark.libraryItemId} at position=${bookmark.totalPosition.toInt()}s")
@@ -136,6 +139,7 @@ class LissenMediaProvider
       Timber.d("Marking as listened: bookId=$itemId, isFinished=$isFinished")
 
       localCacheRepository.updateFinishedState(itemId, isFinished)
+      catalogRepository.updateFinished(itemId, isFinished)
 
       return when (useLocalCache()) {
         true -> {
@@ -196,22 +200,22 @@ class LissenMediaProvider
     ): OperationResult<List<Book>> {
       Timber.d("Searching books: libraryId=$libraryId, query='$query'")
 
-      return when (useLocalCache()) {
-        true -> {
-          localCacheRepository.searchBooks(libraryId = libraryId, query = query)
-        }
-
-        false -> {
-          val foldedIds = folderRepository.foldedBookIds()
-          providePreferredChannel()
-            .searchBooks(
-              libraryId = libraryId,
-              query = query,
-              limit = limit,
-            ).map { books -> books.filterNot { it.id in foldedIds } }
-            .fallbackOnNetworkError { localCacheRepository.searchBooks(libraryId = libraryId, query = query) }
-        }
+      if (useLocalCache()) {
+        return localCacheRepository.searchBooks(libraryId = libraryId, query = query)
       }
+
+      catalogRepository.cached(libraryId)?.let { catalog ->
+        return OperationResult.Success(LibraryCatalogQuery.search(catalog, query, catalogOptions()))
+      }
+
+      val foldedIds = folderRepository.foldedBookIds()
+      return providePreferredChannel()
+        .searchBooks(
+          libraryId = libraryId,
+          query = query,
+          limit = limit,
+        ).map { books -> books.filterNot { it.id in foldedIds } }
+        .fallbackOnNetworkError { localCacheRepository.searchBooks(libraryId = libraryId, query = query) }
     }
 
     suspend fun fetchBooks(
@@ -221,21 +225,27 @@ class LissenMediaProvider
     ): OperationResult<PagedItems<Book>> {
       Timber.d("Fetching books: libraryId=$libraryId, page=$pageNumber, pageSize=$pageSize")
 
-      return when (useLocalCache()) {
-        true -> {
+      if (useLocalCache()) {
+        return localCacheRepository.fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
+      }
+
+      return catalogRepository
+        .get(libraryId)
+        .map { catalog ->
+          LibraryCatalogQuery
+            .books(catalog, catalogOptions().copy(prioritizedIds = emptySet()))
+            .page(pageSize, pageNumber)
+        }.fallbackOnNetworkError {
           localCacheRepository.fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
         }
-
-        false -> {
-          providePreferredChannel()
-            .fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
-            .fallbackOnNetworkError {
-              localCacheRepository.fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
-            }
-        }
-      }
     }
 
+    /**
+     * Online, the whole library is served from the local [LibraryCatalog] snapshot: grouping,
+     * ordering, folders, hide-completed, and downloaded-first are all applied in memory, so every
+     * page after the first sync is instant. Downloads mode and automatic offline mode keep using
+     * the downloaded-books cache.
+     */
     suspend fun fetchLibrary(
       libraryId: String,
       pageSize: Int,
@@ -243,253 +253,74 @@ class LissenMediaProvider
     ): OperationResult<PagedItems<LibraryEntry>> {
       Timber.d("Fetching library: libraryId=$libraryId, page=$pageNumber, pageSize=$pageSize")
 
-      val grouping = preferences.getLibraryGrouping()
-
       if (useLocalCache()) {
         return localCacheRepository.fetchLibrary(
           libraryId = libraryId,
           pageSize = pageSize,
           pageNumber = pageNumber,
-          libraryGrouping = grouping,
+          libraryGrouping = preferences.getLibraryGrouping(),
         )
       }
 
-      val foldedIds = folderRepository.foldedBookIds()
-      val downloadedFirst = preferences.getDownloadedFirst()
-
-      val remoteResult =
-        when {
-          grouping != LibraryGrouping.NONE && (downloadedFirst || foldedIds.isNotEmpty()) -> {
-            fetchGroupedLibrary(
-              libraryId = libraryId,
-              pageSize = pageSize,
-              pageNumber = pageNumber,
-              grouping = grouping,
-              foldedIds = foldedIds,
-              downloadedFirst = downloadedFirst,
-            )
-          }
-
-          downloadedFirst -> {
-            fetchLibraryDownloadedFirst(
-              libraryId = libraryId,
-              pageSize = pageSize,
-              pageNumber = pageNumber,
-              foldedIds = foldedIds,
-            )
-          }
-
-          else -> {
-            fetchRemoteLibrary(
-              libraryId = libraryId,
-              pageSize = pageSize,
-              pageNumber = pageNumber,
-              grouping = grouping,
-              foldedIds = foldedIds,
-            )
-          }
-        }
-
-      return remoteResult.fallbackOnNetworkError {
-        localCacheRepository.fetchLibrary(
-          libraryId = libraryId,
-          pageSize = pageSize,
-          pageNumber = pageNumber,
-          libraryGrouping = grouping,
-        )
-      }
-    }
-
-    private suspend fun fetchRemoteLibrary(
-      libraryId: String,
-      pageSize: Int,
-      pageNumber: Int,
-      grouping: LibraryGrouping,
-      foldedIds: Set<String>,
-    ): OperationResult<PagedItems<LibraryEntry>> {
-      if (foldedIds.isEmpty()) {
-        return providePreferredChannel().fetchLibrary(
-          libraryId = libraryId,
-          pageSize = pageSize,
-          pageNumber = pageNumber,
-          libraryGrouping = grouping,
-        )
-      }
-
-      val startIndex = pageNumber * pageSize
-      val remoteFetchSize = startIndex + pageSize + foldedIds.size
-
-      return providePreferredChannel()
-        .fetchLibrary(
-          libraryId = libraryId,
-          pageSize = remoteFetchSize,
-          pageNumber = 0,
-          libraryGrouping = grouping,
-        ).map { paged ->
-          PagedItems(
-            items =
-              paged.items
-                .filterNot { it is LibraryEntry.BookEntry && it.book.id in foldedIds }
-                .drop(startIndex)
-                .take(pageSize),
-            currentPage = pageNumber,
-            totalItems = paged.totalItems,
+      return catalogRepository
+        .get(libraryId)
+        .map { catalog -> catalogEntries(catalog, catalogOptions()).page(pageSize, pageNumber) }
+        .fallbackOnNetworkError {
+          localCacheRepository.fetchLibrary(
+            libraryId = libraryId,
+            pageSize = pageSize,
+            pageNumber = pageNumber,
+            libraryGrouping = preferences.getLibraryGrouping(),
           )
         }
     }
 
-    private suspend fun fetchLibraryDownloadedFirst(
-      libraryId: String,
-      pageSize: Int,
-      pageNumber: Int,
-      foldedIds: Set<String>,
-    ): OperationResult<PagedItems<LibraryEntry>> {
-      val cachedBooks = localCacheRepository.fetchCachedBooks(libraryId).filterNot { it.id in foldedIds }
-      if (cachedBooks.isEmpty()) {
-        return fetchRemoteLibrary(
-          libraryId = libraryId,
-          pageSize = pageSize,
-          pageNumber = pageNumber,
-          grouping = LibraryGrouping.NONE,
-          foldedIds = foldedIds,
-        )
-      }
+    @Volatile
+    private var entriesMemo: EntriesMemo? = null
 
-      val cachedIds = cachedBooks.mapTo(mutableSetOf()) { it.id }
-      val startIndex = pageNumber * pageSize
-      val downloadedEntries =
-        cachedBooks
-          .drop(startIndex)
-          .take(pageSize)
-          .map { LibraryEntry.BookEntry(it) }
+    /** Paging asks for one page at a time; compute the full ordered list once per catalog/options. */
+    private fun catalogEntries(
+      catalog: LibraryCatalog,
+      options: LibraryCatalogQuery.Options,
+    ): List<LibraryEntry> {
+      entriesMemo
+        ?.takeIf { it.catalog === catalog && it.options == options }
+        ?.let { return it.entries }
 
-      val remaining = pageSize - downloadedEntries.size
-      val remoteOffset = (startIndex - cachedBooks.size).coerceAtLeast(0)
-      val remoteFetchSize =
-        when (remaining) {
-          0 -> 1 + foldedIds.size
-          else -> remoteOffset + remaining + cachedIds.size + foldedIds.size
-        }
-
-      return providePreferredChannel()
-        .fetchLibrary(
-          libraryId = libraryId,
-          pageSize = remoteFetchSize,
-          pageNumber = 0,
-          libraryGrouping = LibraryGrouping.NONE,
-        ).map { paged ->
-          val remoteEntries =
-            paged.items
-              .filterNot { it is LibraryEntry.BookEntry && (it.book.id in cachedIds || it.book.id in foldedIds) }
-              .drop(remoteOffset)
-              .take(remaining)
-
-          PagedItems(
-            items = downloadedEntries + remoteEntries,
-            currentPage = pageNumber,
-            totalItems = paged.totalItems,
-          )
-        }
+      return LibraryCatalogQuery
+        .entries(catalog, options)
+        .also { entriesMemo = EntriesMemo(catalog, options, it) }
     }
 
-    private suspend fun fetchGroupedLibrary(
-      libraryId: String,
+    private class EntriesMemo(
+      val catalog: LibraryCatalog,
+      val options: LibraryCatalogQuery.Options,
+      val entries: List<LibraryEntry>,
+    )
+
+    private suspend fun catalogOptions() =
+      LibraryCatalogQuery.Options(
+        grouping = preferences.getLibraryGrouping(),
+        ordering = preferences.getLibraryOrdering(),
+        hideCompleted = preferences.getHideCompleted(),
+        foldedIds = folderRepository.foldedBookIds(),
+        prioritizedIds =
+          when (preferences.getDownloadedFirst()) {
+            true -> localCacheRepository.fetchCachedBookIds()
+            false -> emptySet()
+          },
+        authorThreshold = preferences.getAuthorGroupingThreshold(),
+      )
+
+    private fun <T> List<T>.page(
       pageSize: Int,
       pageNumber: Int,
-      grouping: LibraryGrouping,
-      foldedIds: Set<String>,
-      downloadedFirst: Boolean,
-    ): OperationResult<PagedItems<LibraryEntry>> {
-      val cachedBooks =
-        when (downloadedFirst) {
-          true -> cachedDetailedItems(libraryId).filterNot { it.id in foldedIds }
-          false -> emptyList()
-        }
-
-      return providePreferredChannel()
-        .fetchLibrary(
-          libraryId = libraryId,
-          pageSize = pageSize,
-          pageNumber = 0,
-          libraryGrouping = grouping,
-        ).flatMap { firstPage ->
-          val allEntriesResult =
-            when {
-              firstPage.totalItems <= pageSize -> {
-                OperationResult.Success(firstPage)
-              }
-
-              else -> {
-                providePreferredChannel().fetchLibrary(
-                  libraryId = libraryId,
-                  pageSize = firstPage.totalItems,
-                  pageNumber = 0,
-                  libraryGrouping = grouping,
-                )
-              }
-            }
-
-          allEntriesResult.map { allEntries ->
-            val filtered =
-              allEntries.items.filterNot { it is LibraryEntry.BookEntry && it.book.id in foldedIds }
-            val ordered =
-              when (downloadedFirst) {
-                true -> {
-                  val (downloaded, other) = filtered.partition { it.containsDownloadedBook(cachedBooks) }
-                  downloaded + other
-                }
-
-                false -> {
-                  filtered
-                }
-              }
-            val startIndex = pageNumber * pageSize
-
-            PagedItems(
-              items = ordered.drop(startIndex).take(pageSize),
-              currentPage = pageNumber,
-              totalItems = ordered.size,
-            )
-          }
-        }
-    }
-
-    private suspend fun cachedDetailedItems(libraryId: String): List<DetailedItem> =
-      localCacheRepository
-        .fetchDetailedItems()
-        .fold(
-          onSuccess = { page -> page.items.filter { it.libraryId == libraryId } },
-          onFailure = { emptyList() },
-        )
-
-    private fun LibraryEntry.containsDownloadedBook(cachedBooks: List<DetailedItem>): Boolean =
-      when (this) {
-        is LibraryEntry.BookEntry -> {
-          cachedBooks.any { it.id == book.id }
-        }
-
-        is LibraryEntry.SeriesEntry -> {
-          cachedBooks.any { cached ->
-            cached.series.any { series -> series.id == id || series.name.matchesGroup(title) }
-          }
-        }
-
-        is LibraryEntry.AuthorEntry -> {
-          cachedBooks.any { cached ->
-            cached.authors.any { author -> author.id == id || author.name.matchesGroup(name) } ||
-              cached.author.matchesGroup(name)
-          }
-        }
-
-        is LibraryEntry.FolderEntry -> {
-          false
-        }
-      }
-
-    private fun String?.matchesGroup(groupName: String): Boolean =
-      this
-        ?.trim()
-        ?.equals(groupName.trim(), ignoreCase = true) == true
+    ): PagedItems<T> =
+      PagedItems(
+        items = drop(pageNumber * pageSize).take(pageSize),
+        currentPage = pageNumber,
+        totalItems = size,
+      )
 
     suspend fun fetchSeriesItems(
       libraryId: String,
@@ -497,29 +328,22 @@ class LissenMediaProvider
     ): OperationResult<List<Book>> {
       Timber.d("Fetching series items: libraryId=$libraryId, seriesId=$seriesId")
 
-      return when (useLocalCache()) {
-        true -> {
+      if (useLocalCache()) {
+        return localCacheRepository.fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
+      }
+
+      catalogRepository
+        .cached(libraryId)
+        ?.let { LibraryCatalogQuery.seriesBooks(it, seriesId, catalogOptions()) }
+        ?.let { return OperationResult.Success(it) }
+
+      val foldedIds = folderRepository.foldedBookIds()
+      return providePreferredChannel()
+        .fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
+        .map { books -> books.filterNot { it.id in foldedIds } }
+        .fallbackOnNetworkError {
           localCacheRepository.fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
         }
-
-        false -> {
-          val foldedIds = folderRepository.foldedBookIds()
-          val cachedIds =
-            when (preferences.getDownloadedFirst()) {
-              true -> cachedDetailedItems(libraryId).mapTo(mutableSetOf()) { it.id }
-              false -> emptySet()
-            }
-          providePreferredChannel()
-            .fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
-            .map { books ->
-              books
-                .filterNot { it.id in foldedIds }
-                .prioritizeDownloaded(cachedIds)
-            }.fallbackOnNetworkError {
-              localCacheRepository.fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
-            }
-        }
-      }
     }
 
     suspend fun fetchAuthorBooks(
@@ -528,36 +352,33 @@ class LissenMediaProvider
     ): OperationResult<List<Book>> {
       Timber.d("Fetching author books: libraryId=$libraryId, authorId=$authorId")
 
-      return when (useLocalCache()) {
-        true -> {
+      if (useLocalCache()) {
+        return localCacheRepository.fetchAuthorItems(libraryId = libraryId, authorId = authorId)
+      }
+
+      catalogRepository
+        .cached(libraryId)
+        ?.let { LibraryCatalogQuery.authorBooks(it, authorId, catalogOptions()) }
+        ?.let { return OperationResult.Success(it) }
+
+      val foldedIds = folderRepository.foldedBookIds()
+      return providePreferredChannel()
+        .fetchAuthorBooks(libraryId = libraryId, authorId = authorId)
+        .map { books -> books.filterNot { it.id in foldedIds } }
+        .fallbackOnNetworkError {
           localCacheRepository.fetchAuthorItems(libraryId = libraryId, authorId = authorId)
         }
+    }
 
-        false -> {
-          val foldedIds = folderRepository.foldedBookIds()
-          val cachedIds =
-            when (preferences.getDownloadedFirst()) {
-              true -> cachedDetailedItems(libraryId).mapTo(mutableSetOf()) { it.id }
-              false -> emptySet()
-            }
-          providePreferredChannel()
-            .fetchAuthorBooks(libraryId = libraryId, authorId = authorId)
-            .map { books ->
-              books
-                .filterNot { it.id in foldedIds }
-                .prioritizeDownloaded(cachedIds)
-            }.fallbackOnNetworkError {
-              localCacheRepository.fetchAuthorItems(libraryId = libraryId, authorId = authorId)
-            }
-        }
+    /** Pull the full catalog now (pull-to-refresh); focus syncs go through [LibraryCatalogSyncTrigger]. */
+    suspend fun syncCatalog(
+      libraryId: String,
+      minIntervalMillis: Long = 0L,
+    ): OperationResult<LibraryCatalog> =
+      when (useLocalCache()) {
+        true -> OperationResult.Error(OperationError.NetworkError)
+        false -> catalogRepository.sync(libraryId, minIntervalMillis)
       }
-    }
-
-    private fun List<Book>.prioritizeDownloaded(cachedIds: Set<String>): List<Book> {
-      if (cachedIds.isEmpty()) return this
-      val (downloaded, other) = partition { it.id in cachedIds }
-      return downloaded + other
-    }
 
     suspend fun fetchLibraries(): OperationResult<List<Library>> {
       Timber.d("Fetching libraries: source=${if (useLocalCache()) "cache" else "network"}")

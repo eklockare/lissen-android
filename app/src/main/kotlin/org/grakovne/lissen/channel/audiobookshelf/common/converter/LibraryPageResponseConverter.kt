@@ -2,9 +2,7 @@ package org.grakovne.lissen.channel.audiobookshelf.common.converter
 
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItem
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryItemsResponse
-import org.grakovne.lissen.common.mergeAuthorNames
 import org.grakovne.lissen.domain.Book
-import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.domain.PagedItems
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,39 +16,6 @@ class LibraryPageResponseConverter
         .results
         .mapNotNull { it.toBook() }
         .let {
-          PagedItems(
-            items = it,
-            currentPage = response.page,
-            totalItems = response.total,
-          )
-        }
-
-    fun applyEntries(response: LibraryItemsResponse): PagedItems<LibraryEntry> =
-      response
-        .results
-        .mapNotNull { item ->
-          val collapsed = item.collapsedSeries
-
-          when (collapsed) {
-            null -> {
-              item.toBook()?.let { LibraryEntry.BookEntry(it) }
-            }
-
-            else -> {
-              LibraryEntry.SeriesEntry(
-                id = collapsed.id,
-                title = collapsed.name,
-                author = mergeAuthorNames(listOf(item.media.metadata.authorName)),
-                bookCount = collapsed.numBooks ?: 0,
-                coverItemIds =
-                  collapsed
-                    .libraryItemIds
-                    ?.takeIf { it.isNotEmpty() }
-                    ?: listOf(item.id),
-              )
-            }
-          }
-        }.let {
           PagedItems(
             items = it,
             currentPage = response.page,

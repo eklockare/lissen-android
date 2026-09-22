@@ -13,7 +13,6 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.library.AudioBooksh
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarkItemResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarksResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.ConnectionInfoResponseConverter
-import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryAuthorsResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryPageResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.PlaybackSessionResponseConverter
@@ -21,16 +20,15 @@ import org.grakovne.lissen.channel.audiobookshelf.common.converter.RecentListeni
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.DeviceInfo
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.PlaybackStartRequest
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.BookResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryCatalogConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryFilteringRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryOrderingRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibrarySearchItemsConverter
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.channel.common.OperationResult.Success
-import org.grakovne.lissen.common.LibraryGrouping
-import org.grakovne.lissen.common.sortedBySeriesThenPosition
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.DetailedItem
-import org.grakovne.lissen.domain.LibraryEntry
+import org.grakovne.lissen.domain.LibraryCatalog
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PagedItems
 import org.grakovne.lissen.domain.PlaybackSession
@@ -55,7 +53,7 @@ class LibraryAudiobookshelfChannel
     private val libraryOrderingRequestConverter: LibraryOrderingRequestConverter,
     private val libraryFilteringRequestConverter: LibraryFilteringRequestConverter,
     private val libraryPageResponseConverter: LibraryPageResponseConverter,
-    private val libraryAuthorsResponseConverter: LibraryAuthorsResponseConverter,
+    private val libraryCatalogConverter: LibraryCatalogConverter,
     private val bookResponseConverter: BookResponseConverter,
     private val librarySearchItemsConverter: LibrarySearchItemsConverter,
   ) : AudiobookshelfChannel(
@@ -93,88 +91,63 @@ class LibraryAudiobookshelfChannel
         ).map { libraryPageResponseConverter.apply(it) }
     }
 
-    override suspend fun fetchLibrary(
-      libraryId: String,
-      pageSize: Int,
-      pageNumber: Int,
-      libraryGrouping: LibraryGrouping,
-    ): OperationResult<PagedItems<LibraryEntry>> =
-      when (libraryGrouping) {
-        LibraryGrouping.AUTHOR -> {
-          dataRepository
-            .fetchLibraryAuthors(
+    override suspend fun fetchCatalog(libraryId: String): OperationResult<LibraryCatalog> =
+      coroutineScope {
+        val items =
+          async {
+            dataRepository.fetchLibraryItems(
               libraryId = libraryId,
-              pageSize = pageSize,
-              pageNumber = pageNumber,
-            ).map { libraryAuthorsResponseConverter.apply(it) }
-        }
+              pageSize = 0,
+              pageNumber = 0,
+              sort = "media.metadata.title",
+              direction = "0",
+              filter = null,
+            )
+          }
+        val series =
+          async {
+            fetchAllPages { page ->
+              dataRepository.fetchLibrarySeries(libraryId, CATALOG_PAGE_SIZE, page).map { it.results to it.total }
+            }
+          }
+        val authors =
+          async {
+            fetchAllPages { page ->
+              dataRepository.fetchLibraryAuthors(libraryId, CATALOG_PAGE_SIZE, page).map { it.results to it.total }
+            }
+          }
+        val progress = async { dataRepository.fetchUserInfoResponse() }
 
-        LibraryGrouping.AUTHOR_SMART -> {
-          dataRepository
-            .fetchLibraryAuthors(
-              libraryId = libraryId,
-              pageSize = pageSize,
-              pageNumber = pageNumber,
-            ).map { flattenSmallAuthors(libraryId, libraryAuthorsResponseConverter.apply(it)) }
-        }
-
-        else -> {
-          val (option, direction) = libraryOrderingRequestConverter.apply(preferences.getLibraryOrdering())
-          val filter = libraryFilteringRequestConverter.apply(preferences)
-
-          dataRepository
-            .fetchLibraryItems(
-              libraryId = libraryId,
-              pageSize = pageSize,
-              pageNumber = pageNumber,
-              sort = option,
-              direction = direction,
-              filter = filter,
-              collapseSeries = libraryGrouping == LibraryGrouping.SERIES,
-            ).map { libraryPageResponseConverter.applyEntries(it) }
+        items.await().flatMap { itemsResponse ->
+          series.await().flatMap { seriesItems ->
+            authors.await().flatMap { authorItems ->
+              progress.await().map { user ->
+                libraryCatalogConverter.apply(
+                  libraryId = libraryId,
+                  items = itemsResponse.results,
+                  series = seriesItems,
+                  authors = authorItems,
+                  progress = user.mediaProgress.orEmpty(),
+                  fetchedAt = System.currentTimeMillis(),
+                )
+              }
+            }
+          }
         }
       }
 
-    /**
-     * Collapses only prolific authors ([LibraryGrouping.AUTHOR_SMART]). Authors at or below the
-     * configured threshold have their books fetched and flattened inline as [LibraryEntry.BookEntry]
-     * rows, sorted by series; larger authors stay as [LibraryEntry.AuthorEntry] dropdowns.
-     */
-    private suspend fun flattenSmallAuthors(
-      libraryId: String,
-      paged: PagedItems<LibraryEntry>,
-    ): PagedItems<LibraryEntry> {
-      val threshold = preferences.getAuthorGroupingThreshold()
-
-      val items =
-        coroutineScope {
-          paged
-            .items
-            .map { entry ->
-              async {
-                when {
-                  entry is LibraryEntry.AuthorEntry && entry.bookCount <= threshold -> {
-                    fetchAuthorBooks(libraryId, entry.id).fold(
-                      onSuccess = { books -> books.sortedBySeriesThenPosition().map { LibraryEntry.BookEntry(it) } },
-                      onFailure = { listOf(entry) },
-                    )
-                  }
-
-                  else -> {
-                    listOf(entry)
-                  }
-                }
-              }
-            }.awaitAll()
-            .flatten()
+    private suspend fun <T> fetchAllPages(
+      page: Int = 0,
+      acc: List<T> = emptyList(),
+      fetch: suspend (page: Int) -> OperationResult<Pair<List<T>, Int>>,
+    ): OperationResult<List<T>> =
+      fetch(page).flatMap { (results, total) ->
+        val collected = acc + results
+        when {
+          results.isEmpty() || collected.size >= total -> Success(collected)
+          else -> fetchAllPages(page + 1, collected, fetch)
         }
-
-      return PagedItems(
-        items = items,
-        currentPage = paged.currentPage,
-        totalItems = paged.totalItems,
-      )
-    }
+      }
 
     override suspend fun fetchSeriesItems(
       libraryId: String,
@@ -365,6 +338,7 @@ class LibraryAudiobookshelfChannel
     companion object {
       private const val SERIES_PAGE_SIZE = 20
       private const val MAX_CONCURRENT_FETCH = 3
+      private const val CATALOG_PAGE_SIZE = 500
     }
   }
 
