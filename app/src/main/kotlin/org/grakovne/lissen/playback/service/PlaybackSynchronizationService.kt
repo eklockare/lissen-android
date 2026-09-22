@@ -1,5 +1,6 @@
 package org.grakovne.lissen.playback.service
 
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -36,7 +37,8 @@ class PlaybackSynchronizationService
     private var transcodeRequested = false
     private val serviceScope = MainScope()
     private var syncJob: Job? = null
-    private val syncRunner = CoalescingRunner<PlaybackProgress>()
+    private var listeningMark = ListeningMark(playingSince = null, unsyncedMs = 0)
+    private val syncRunner = CoalescingRunner<SyncSnapshot>()
 
     init {
       exoPlayer.addListener(
@@ -61,6 +63,7 @@ class PlaybackSynchronizationService
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
       currentItem = item
+      listeningMark = listeningMark.copy(playingSince = null)
       transcodeRequested = forceTranscode || MimeTypeProvider.requiresServerTranscoding(item.files)
       if (transcodeRequested) {
         Timber.i(
@@ -77,6 +80,7 @@ class PlaybackSynchronizationService
       Timber.d("Cancelling playback synchronization for ${currentItem?.id}")
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      listeningMark = listeningMark.copy(playingSince = null)
     }
 
     private fun handleSyncEvent() {
@@ -112,10 +116,18 @@ class PlaybackSynchronizationService
         return
       }
 
+      listeningMark = accumulateListening(listeningMark, exoPlayer.isPlaying, SystemClock.elapsedRealtime())
+
+      val snapshot =
+        SyncSnapshot(
+          progress = overallProgress,
+          timeListened = listeningMark.unsyncedMs / 1000.0,
+        )
+
       withContext(Dispatchers.IO) {
-        syncRunner.submit(overallProgress) { progress ->
+        syncRunner.submit(snapshot) { value ->
           try {
-            performSync(currentItem, progress)
+            performSync(currentItem, value)
           } catch (e: Exception) {
             Timber.e(e, "Error during sync")
           }
@@ -125,8 +137,10 @@ class PlaybackSynchronizationService
 
     private suspend fun performSync(
       currentItem: DetailedItem,
-      overallProgress: PlaybackProgress,
+      snapshot: SyncSnapshot,
     ) {
+      val overallProgress = snapshot.progress
+
       if (playbackSession == null ||
         playbackSession?.itemId != currentItem.id ||
         playbackSession?.sessionSource == PlaybackSessionSource.LOCAL
@@ -138,7 +152,7 @@ class PlaybackSynchronizationService
         requestSync(
           item = currentItem,
           it = it,
-          overallProgress = overallProgress,
+          snapshot = snapshot,
         )
       }
     }
@@ -146,19 +160,27 @@ class PlaybackSynchronizationService
     private suspend fun requestSync(
       item: DetailedItem,
       it: PlaybackSession,
-      overallProgress: PlaybackProgress,
+      snapshot: SyncSnapshot,
     ): Unit? =
       mediaChannel
         .syncProgress(
           sessionId = it.sessionId,
           detailedItem = item,
-          progress = overallProgress,
+          progress = snapshot.progress,
+          timeListened = snapshot.timeListened,
         ).foldAsync(
-          onSuccess = {},
+          onSuccess = {
+            // Subtract only what was sent: listening that accrued while the request was in flight
+            // stays in the accumulator for the next sync.
+            withContext(serviceScope.coroutineContext) {
+              val sentMs = (snapshot.timeListened * 1000).toLong()
+              listeningMark = listeningMark.copy(unsyncedMs = (listeningMark.unsyncedMs - sentMs).coerceAtLeast(0))
+            }
+          },
           onFailure = {
             when (it.code) {
               OperationError.NotFoundError -> {
-                openPlaybackSession(overallProgress.currentTotalTime)
+                openPlaybackSession(snapshot.progress.currentTotalTime)
                 Unit
               }
 
@@ -209,6 +231,11 @@ class PlaybackSynchronizationService
         )
     }
   }
+
+private data class SyncSnapshot(
+  val progress: PlaybackProgress,
+  val timeListened: Double,
+)
 
 internal const val SYNC_INTERVAL_LONG = 45_000L
 internal const val SYNC_INTERVAL_SHORT = 5_000L

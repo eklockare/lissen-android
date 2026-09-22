@@ -622,28 +622,29 @@ class LissenMediaProviderTest {
         val item = detailedItem("book-1")
         val progress = PlaybackProgress(currentChapterTime = 10.0, currentTotalTime = 100.0)
         every { preferences.isForceCache() } returns true
-        coEvery { mediaChannel.syncProgress("session-1", progress) } returns
+        coEvery { mediaChannel.syncProgress("session-1", progress, 42.0) } returns
           OperationResult.Error(OperationError.NetworkError)
 
-        val result = provider.syncProgress("session-1", item, progress)
+        val result = provider.syncProgress("session-1", item, progress, 42.0)
 
         assertEquals(OperationError.NetworkError, (result as OperationResult.Error).code)
         coVerify { localCacheRepository.syncProgress(item, progress) }
-        coVerify(exactly = 1) { mediaChannel.syncProgress("session-1", progress) }
+        coVerify(exactly = 1) { mediaChannel.syncProgress("session-1", progress, 42.0) }
       }
 
     @Test
-    fun `keeps progress local without contacting ABS while automatically offline`() =
+    fun `keeps progress local and reports undelivered while automatically offline`() =
       runBlocking<Unit> {
         val item = detailedItem("book-1")
         val progress = PlaybackProgress(currentChapterTime = 10.0, currentTotalTime = 100.0)
         offline.value = true
 
-        val result = provider.syncProgress("session-1", item, progress)
+        val result = provider.syncProgress("session-1", item, progress, 42.0)
 
-        assertInstanceOf(OperationResult.Success::class.java, result)
+        // Not delivered, so the listened time stays queued for the next reachable sync.
+        assertEquals(OperationError.NetworkError, (result as OperationResult.Error).code)
         coVerify { localCacheRepository.syncProgress(item, progress) }
-        coVerify(exactly = 0) { mediaChannel.syncProgress(any(), any()) }
+        coVerify(exactly = 0) { mediaChannel.syncProgress(any(), any(), any()) }
       }
 
     @Test
@@ -653,10 +654,10 @@ class LissenMediaProviderTest {
         val progress = PlaybackProgress(currentChapterTime = 10.0, currentTotalTime = 100.0)
         every { preferences.isForceCache() } returns false
         coEvery {
-          mediaChannel.syncProgress("session-1", progress)
+          mediaChannel.syncProgress("session-1", progress, 42.0)
         } returns OperationResult.Error(OperationError.NetworkError)
 
-        val result = provider.syncProgress("session-1", item, progress)
+        val result = provider.syncProgress("session-1", item, progress, 42.0)
 
         assertInstanceOf(OperationResult.Error::class.java, result)
       }

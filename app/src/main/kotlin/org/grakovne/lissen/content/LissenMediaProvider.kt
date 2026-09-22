@@ -116,21 +116,23 @@ class LissenMediaProvider
       sessionId: String,
       detailedItem: DetailedItem,
       progress: PlaybackProgress,
+      timeListened: Double,
     ): OperationResult<Unit> {
       Timber.d(
-        "Syncing progress: bookId=${detailedItem.id}, totalTime=${progress.currentTotalTime.toInt()}s, chapterTime=${progress.currentChapterTime.toInt()}s",
+        "Syncing progress: bookId=${detailedItem.id}, totalTime=${progress.currentTotalTime.toInt()}s, listened=${timeListened.toInt()}s",
       )
 
       localCacheRepository.syncProgress(detailedItem, progress)
 
       // Downloads is a library filter, not an offline switch: progress still reaches ABS whenever
-      // the server is reachable. Only automatic offline mode skips the round-trip.
+      // the server is reachable. While automatically offline, report the sync as not delivered so
+      // the listened time keeps accumulating and goes out with the first successful sync.
       if (networkService.offline.value) {
-        return OperationResult.Success(Unit)
+        return OperationResult.Error(OperationError.NetworkError)
       }
 
       return providePreferredChannel()
-        .syncProgress(sessionId, progress)
+        .syncProgress(sessionId, progress, timeListened)
         .trackAvailability()
     }
 
