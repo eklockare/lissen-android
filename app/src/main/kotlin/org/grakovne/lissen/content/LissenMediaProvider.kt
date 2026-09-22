@@ -7,6 +7,7 @@ import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.LibraryGrouping
+import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.LocalCacheRepository
 import org.grakovne.lissen.content.cache.temporary.CachedBookmarkProvider
 import org.grakovne.lissen.content.cache.temporary.CachedCoverProvider
@@ -39,6 +40,7 @@ class LissenMediaProvider
     private val cachedCoverProvider: CachedCoverProvider,
     private val cachedBookmarkProvider: CachedBookmarkProvider,
     private val folderRepository: FolderRepository,
+    private val networkService: NetworkService,
   ) {
     suspend fun dropBookmark(bookmark: Bookmark) {
       Timber.d("Dropping bookmark for ${bookmark.libraryItemId} at position=${bookmark.totalPosition.toInt()}s")
@@ -74,10 +76,12 @@ class LissenMediaProvider
     fun provideFileUri(
       libraryItemId: String,
       chapterId: String,
+      negotiatedRemoteUri: Uri? = null,
+      negotiatedRemoteMimeType: String? = null,
     ): OperationResult<Uri> {
       Timber.d("Resolving file URI: bookId=$libraryItemId, chapterId=$chapterId")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository
             .provideFileUri(libraryItemId, chapterId)
@@ -86,15 +90,24 @@ class LissenMediaProvider
         }
 
         false -> {
-          localCacheRepository
-            .provideFileUri(libraryItemId, chapterId)
+          negotiatedRemoteUri
+            ?.takeIf { negotiatedRemoteMimeType.isHlsMimeType() }
             ?.let { OperationResult.Success(it) }
+            ?: localCacheRepository
+              .provideFileUri(libraryItemId, chapterId)
+              ?.let { OperationResult.Success(it) }
+            ?: negotiatedRemoteUri
+              ?.let { OperationResult.Success(it) }
             ?: providePreferredChannel()
               .provideFileUri(libraryItemId, chapterId)
               .let { OperationResult.Success(it) }
         }
       }
     }
+
+    private fun String?.isHlsMimeType(): Boolean =
+      this.equals("application/vnd.apple.mpegurl", ignoreCase = true) ||
+        this.equals("application/x-mpegurl", ignoreCase = true)
 
     suspend fun syncProgress(
       sessionId: String,
@@ -107,14 +120,13 @@ class LissenMediaProvider
 
       localCacheRepository.syncProgress(detailedItem, progress)
 
-      val channelSyncResult =
-        providePreferredChannel()
-          .syncProgress(sessionId, progress)
-
-      return when (preferences.isForceCache()) {
-        true -> OperationResult.Success(Unit)
-        false -> channelSyncResult
+      if (useLocalCache()) {
+        return OperationResult.Success(Unit)
       }
+
+      return providePreferredChannel()
+        .syncProgress(sessionId, progress)
+        .trackAvailability()
     }
 
     suspend fun markAsListened(
@@ -125,15 +137,29 @@ class LissenMediaProvider
 
       localCacheRepository.updateFinishedState(itemId, isFinished)
 
-      return when (preferences.isForceCache()) {
-        true -> OperationResult.Success(Unit)
-        false -> providePreferredChannel().updateListenedState(itemId, isFinished)
+      return when (useLocalCache()) {
+        true -> {
+          OperationResult.Success(Unit)
+        }
+
+        false -> {
+          providePreferredChannel()
+            .updateListenedState(itemId, isFinished)
+            .trackAvailability()
+            .let { result ->
+              if (result is OperationResult.Error && result.code == OperationError.NetworkError) {
+                OperationResult.Success(Unit)
+              } else {
+                result
+              }
+            }
+        }
       }
     }
 
     suspend fun fetchBookCover(bookId: String): OperationResult<File> {
       Timber.d("Fetching book cover: bookId=$bookId")
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchBookCover(bookId)
         }
@@ -149,7 +175,7 @@ class LissenMediaProvider
 
     suspend fun fetchAuthorCover(authorId: String): OperationResult<File> {
       Timber.d("Fetching author cover: authorId=$authorId")
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchAuthorCover(authorId)
         }
@@ -170,7 +196,7 @@ class LissenMediaProvider
     ): OperationResult<List<Book>> {
       Timber.d("Searching books: libraryId=$libraryId, query='$query'")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.searchBooks(libraryId = libraryId, query = query)
         }
@@ -183,6 +209,7 @@ class LissenMediaProvider
               query = query,
               limit = limit,
             ).map { books -> books.filterNot { it.id in foldedIds } }
+            .fallbackOnNetworkError { localCacheRepository.searchBooks(libraryId = libraryId, query = query) }
         }
       }
     }
@@ -194,9 +221,18 @@ class LissenMediaProvider
     ): OperationResult<PagedItems<Book>> {
       Timber.d("Fetching books: libraryId=$libraryId, page=$pageNumber, pageSize=$pageSize")
 
-      return when (preferences.isForceCache()) {
-        true -> localCacheRepository.fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
-        false -> providePreferredChannel().fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
+      return when (useLocalCache()) {
+        true -> {
+          localCacheRepository.fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
+        }
+
+        false -> {
+          providePreferredChannel()
+            .fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
+            .fallbackOnNetworkError {
+              localCacheRepository.fetchBooks(libraryId = libraryId, pageSize = pageSize, pageNumber = pageNumber)
+            }
+        }
       }
     }
 
@@ -209,7 +245,7 @@ class LissenMediaProvider
 
       val grouping = preferences.getLibraryGrouping()
 
-      if (preferences.isForceCache()) {
+      if (useLocalCache()) {
         return localCacheRepository.fetchLibrary(
           libraryId = libraryId,
           pageSize = pageSize,
@@ -221,33 +257,47 @@ class LissenMediaProvider
       val foldedIds = folderRepository.foldedBookIds()
       val downloadedFirst = preferences.getDownloadedFirst()
 
-      if (grouping != LibraryGrouping.NONE && (downloadedFirst || foldedIds.isNotEmpty())) {
-        return fetchGroupedLibrary(
+      val remoteResult =
+        when {
+          grouping != LibraryGrouping.NONE && (downloadedFirst || foldedIds.isNotEmpty()) -> {
+            fetchGroupedLibrary(
+              libraryId = libraryId,
+              pageSize = pageSize,
+              pageNumber = pageNumber,
+              grouping = grouping,
+              foldedIds = foldedIds,
+              downloadedFirst = downloadedFirst,
+            )
+          }
+
+          downloadedFirst -> {
+            fetchLibraryDownloadedFirst(
+              libraryId = libraryId,
+              pageSize = pageSize,
+              pageNumber = pageNumber,
+              foldedIds = foldedIds,
+            )
+          }
+
+          else -> {
+            fetchRemoteLibrary(
+              libraryId = libraryId,
+              pageSize = pageSize,
+              pageNumber = pageNumber,
+              grouping = grouping,
+              foldedIds = foldedIds,
+            )
+          }
+        }
+
+      return remoteResult.fallbackOnNetworkError {
+        localCacheRepository.fetchLibrary(
           libraryId = libraryId,
           pageSize = pageSize,
           pageNumber = pageNumber,
-          grouping = grouping,
-          foldedIds = foldedIds,
-          downloadedFirst = downloadedFirst,
+          libraryGrouping = grouping,
         )
       }
-
-      if (downloadedFirst) {
-        return fetchLibraryDownloadedFirst(
-          libraryId = libraryId,
-          pageSize = pageSize,
-          pageNumber = pageNumber,
-          foldedIds = foldedIds,
-        )
-      }
-
-      return fetchRemoteLibrary(
-        libraryId = libraryId,
-        pageSize = pageSize,
-        pageNumber = pageNumber,
-        grouping = grouping,
-        foldedIds = foldedIds,
-      )
     }
 
     private suspend fun fetchRemoteLibrary(
@@ -447,7 +497,7 @@ class LissenMediaProvider
     ): OperationResult<List<Book>> {
       Timber.d("Fetching series items: libraryId=$libraryId, seriesId=$seriesId")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
         }
@@ -465,6 +515,8 @@ class LissenMediaProvider
               books
                 .filterNot { it.id in foldedIds }
                 .prioritizeDownloaded(cachedIds)
+            }.fallbackOnNetworkError {
+              localCacheRepository.fetchSeriesItems(libraryId = libraryId, seriesId = seriesId)
             }
         }
       }
@@ -476,7 +528,7 @@ class LissenMediaProvider
     ): OperationResult<List<Book>> {
       Timber.d("Fetching author books: libraryId=$libraryId, authorId=$authorId")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchAuthorItems(libraryId = libraryId, authorId = authorId)
         }
@@ -494,6 +546,8 @@ class LissenMediaProvider
               books
                 .filterNot { it.id in foldedIds }
                 .prioritizeDownloaded(cachedIds)
+            }.fallbackOnNetworkError {
+              localCacheRepository.fetchAuthorItems(libraryId = libraryId, authorId = authorId)
             }
         }
       }
@@ -506,9 +560,9 @@ class LissenMediaProvider
     }
 
     suspend fun fetchLibraries(): OperationResult<List<Library>> {
-      Timber.d("Fetching libraries: source=${if (preferences.isForceCache()) "cache" else "network"}")
+      Timber.d("Fetching libraries: source=${if (useLocalCache()) "cache" else "network"}")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchLibraries()
         }
@@ -521,7 +575,7 @@ class LissenMediaProvider
                 onSuccess = { libraries -> localCacheRepository.updateLibraries(libraries) },
                 onFailure = {},
               )
-            }
+            }.fallbackOnNetworkError { localCacheRepository.fetchLibraries() }
         }
       }
     }
@@ -531,8 +585,13 @@ class LissenMediaProvider
       chapterId: String,
       supportedMimeTypes: List<String>,
       deviceId: String,
+      forceTranscode: Boolean = false,
     ): OperationResult<PlaybackSession> {
       Timber.d("Starting playback: itemId=$itemId, chapterId=$chapterId, mimeTypes=$supportedMimeTypes")
+
+      if (useLocalCache()) {
+        return OperationResult.Success(PlaybackSession.local(itemId))
+      }
 
       return providePreferredChannel()
         .startPlayback(
@@ -540,7 +599,9 @@ class LissenMediaProvider
           episodeId = chapterId,
           supportedMimeTypes = supportedMimeTypes,
           deviceId = deviceId,
-        ).foldAsync(
+          forceTranscode = forceTranscode,
+        ).trackAvailability()
+        .foldAsync(
           onSuccess = {
             OperationResult.Success(it)
           },
@@ -553,7 +614,7 @@ class LissenMediaProvider
     suspend fun fetchRecentListenedBooks(libraryId: String): OperationResult<List<RecentBook>> {
       Timber.d("Fetching recent books: libraryId=$libraryId")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository.fetchRecentListenedBooks(libraryId)
         }
@@ -564,6 +625,7 @@ class LissenMediaProvider
             .fetchRecentListenedBooks(libraryId)
             .map { items -> syncFromLocalProgress(libraryId = libraryId, detailedItems = items) }
             .map { books -> books.filterNot { it.id in foldedIds } }
+            .fallbackOnNetworkError { localCacheRepository.fetchRecentListenedBooks(libraryId) }
         }
       }
     }
@@ -571,7 +633,7 @@ class LissenMediaProvider
     suspend fun fetchBook(bookId: String): OperationResult<DetailedItem> {
       Timber.d("Fetching book: bookId=$bookId")
 
-      return when (preferences.isForceCache()) {
+      return when (useLocalCache()) {
         true -> {
           localCacheRepository
             .fetchBook(bookId)
@@ -584,6 +646,12 @@ class LissenMediaProvider
             .fetchBook(bookId)
             .map { syncFromLocalProgress(it) }
             .map { trimProgress(it) }
+            .fallbackOnNetworkError {
+              localCacheRepository
+                .fetchBook(bookId)
+                ?.let { OperationResult.Success(it) }
+                ?: OperationResult.Error(OperationError.InternalError)
+            }
         }
       }
     }
@@ -747,4 +815,29 @@ class LissenMediaProvider
     fun provideAuthService(): ChannelAuthService = channelProvider.provideChannelAuth()
 
     fun providePreferredChannel(): MediaChannel = channelProvider.provideMediaChannel()
+
+    fun useLocalCache(): Boolean = preferences.isForceCache() || networkService.offline.value
+
+    private fun <T> OperationResult<T>.trackAvailability(): OperationResult<T> =
+      also { result ->
+        when (result) {
+          is OperationResult.Success -> {
+            networkService.reportServerReachable()
+          }
+
+          is OperationResult.Error -> {
+            if (result.code == OperationError.NetworkError) {
+              networkService.reportServerUnreachable()
+            }
+          }
+        }
+      }
+
+    private suspend fun <T> OperationResult<T>.fallbackOnNetworkError(local: suspend () -> OperationResult<T>): OperationResult<T> {
+      trackAvailability()
+      return when {
+        this is OperationResult.Error && code == OperationError.NetworkError -> local()
+        else -> this
+      }
+    }
   }

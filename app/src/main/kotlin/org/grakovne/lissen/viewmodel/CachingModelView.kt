@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.CacheState
 import org.grakovne.lissen.content.cache.persistent.ContentCachingManager
 import org.grakovne.lissen.content.cache.persistent.ContentCachingProgress
@@ -54,11 +55,20 @@ class CachingModelView
     private val preferences: LissenSharedPreferences,
     private val cachedCoverProvider: CachedCoverProvider,
     private val seriesCoverProvider: SeriesCoverProvider,
+    private val networkService: NetworkService,
   ) : ViewModel() {
     private val _totalCount = MutableStateFlow(0)
     val totalCount: StateFlow<Int> = _totalCount.asStateFlow()
 
     val forceCache = preferences.forceCacheFlow
+
+    val localCacheActive: StateFlow<Boolean> =
+      combine(forceCache, networkService.offline) { forced, offline -> forced || offline }
+        .stateIn(
+          viewModelScope,
+          SharingStarted.WhileSubscribed(5_000),
+          preferences.isForceCache() || networkService.offline.value,
+        )
 
     /**
      * Ids of all locally-cached books, observed once for the whole library list so rows can render a
@@ -227,7 +237,7 @@ class CachingModelView
     }
 
     fun setForceCache(enabled: Boolean) {
-      val currentlyEnabled = localCacheUsing()
+      val currentlyEnabled = forceCacheUsing()
       Timber.d("User action: setForceCache (enabled=$enabled, current=$currentlyEnabled)")
       if (enabled == currentlyEnabled) return
 
@@ -237,7 +247,11 @@ class CachingModelView
       }
     }
 
-    fun localCacheUsing() = preferences.isForceCache()
+    fun localCacheUsing() = preferences.isForceCache() || networkService.offline.value
+
+    fun forceCacheUsing() = preferences.isForceCache()
+
+    fun retryOnline() = networkService.retryConnection()
 
     fun getDownloadChaptersCount() = preferences.getDownloadChaptersCount()
 

@@ -355,6 +355,14 @@ val MIGRATION_20_21 =
     }
   }
 
+val MIGRATION_21_22 =
+  object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL("ALTER TABLE book_files ADD COLUMN codec TEXT")
+      db.execSQL("ALTER TABLE book_files ADD COLUMN channels INTEGER")
+    }
+  }
+
 val MIGRATION_19_20 =
   object : Migration(19, 20) {
     override fun migrate(db: SupportSQLiteDatabase) {

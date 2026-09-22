@@ -48,11 +48,12 @@ Active work belongs in [ROADMAP.md](ROADMAP.md). Completed fork milestones live 
 | Home | Full-width **All Audiobooks** and **Downloads** tabs replace the library-title dropdown. The multi-library picker lives in Quick Settings. |
 | Folders | Local folders are exclusive in **All Audiobooks**: foldered books are removed from flat rows, grouped standalone rows, expanded series/author children, search results, and Continue Listening. |
 | Folder ownership | Folder data belongs to the current server host. A successful login to a different host wipes it; same-host relogin and routine token expiry do not. Backup schema 2 stores denormalized book snapshots plus `foldersHost`. |
-| Downloads | Downloads is persisted force-cache mode. It hides folder rows and intentionally lists every cached book, including foldered books, so downloaded content never becomes unreachable. Reads stay local. |
+| Downloads | Downloads is a persisted user-selected local-only filter. It hides folder rows and intentionally lists every cached book, including foldered books, so downloaded content never becomes unreachable. Automatic offline mode uses the same local data without changing that selection. |
 | Download state | Shared `BookDownloadState`: not downloaded, downloading with progress, downloaded. Library, recent cards, groups, and player controls consume the same state. |
 | Downloaded first | In **All Audiobooks**, works in flat, `SERIES`, `AUTHOR`, and `AUTHOR_SMART` modes. Grouping remains intact: groups containing downloaded visible books lead; downloaded children lead inside expanded groups; existing server/secondary order is stable within each partition. Foldered books do not influence priority. In Downloads every item is already downloaded, so no partition is applied. |
 | Paging | Flat folded-book and downloaded-first feeds refill from the global start before slicing logical pages, preventing gaps/duplicates. Grouped feeds with folder filtering or downloaded-first resolve and filter the full source set before slicing logical client pages, including flattened `AUTHOR_SMART` rows. |
 | Player | One fixed layout: compact header, controls, permanently visible scrollable chapter list, and bottom navigation. No expand/collapse state machine or Chapters toggle. |
+| Playback compatibility | Hardware and bundled FFmpeg audio renderers coexist with decoder fallback enabled. Lissen persists stream codec/channel metadata, excludes incompatible containers from its per-book capability advertisement, and proactively requests ABS transcoding for surround or AC-3/E-AC-3/TrueHD/DTS streams. Negotiated track URLs retain their returned MIME type so HLS is routed to Media3's HLS parser; a terminal decoder failure remains a one-time transcode safety net. |
 | Player download | One tap starts a full-book download; tapping progress stops it; tapping downloaded asks before deletion. Local files win even while online. |
 | Timer/speed | Timer presets plus a 5-minute custom stepper; active timer and non-default speed use primary tint. |
 | Bulk actions | Multi-select supports download, mark finished, and add/create folder. Mark-finished updates ABS and local cached progress; force-cache changes local state only. |
@@ -67,8 +68,14 @@ Active work belongs in [ROADMAP.md](ROADMAP.md). Completed fork milestones live 
 - Downloaded audio, metadata, and covers normally live in app-specific external files.
   When that storage is unavailable, the implementation falls back to internal
   `cacheDir`, which Android may evict.
-- **All Audiobooks** expects the server for catalog data. **Downloads** is the explicit
-  local-only catalog; there is no automatic full-library offline fallback.
+- When Android has no network, or Audiobookshelf reports a network failure, the app
+  automatically shows downloaded books from Room and persistent app storage. An offline
+  banner exposes that state and offers retry. This transport state does not overwrite
+  the user's persisted **All Audiobooks** / **Downloads** selection.
+- Offline search, recent books, library/group views, book details, audio, progress, and
+  bookmarks use downloaded local data. Local progress and bookmark mutations remain
+  durable; normal playback/bookmark activity retries remote synchronization after the
+  server is reachable again.
 - A downloaded cover fetch/write failure fails the download honestly. Cover writes and
   composite writes use temporary siblings and rename-on-success to avoid corrupt final
   files.

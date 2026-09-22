@@ -16,6 +16,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.SettableFuture
 import io.mockk.Ordering
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -179,7 +180,7 @@ class MediaLibrarySessionCallbackTest {
       assertEquals(1, result.startIndex)
       assertEquals(20000, result.startPositionMs)
       verify(exactly = 1) { mediaRepository.registerPlayingBook(book) }
-      verify(atLeast = 1) { playbackSynchronizationService.startPlaybackSynchronization(book) }
+      coVerify(atLeast = 1) { playbackSynchronizationService.startPlaybackSynchronization(book) }
       verify(exactly = 1) { preferences.savePlayingItem(book) }
     }
 

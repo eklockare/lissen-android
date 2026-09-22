@@ -62,10 +62,19 @@ class CachedBookEntityDetailedConverterTest {
   }
 
   @Test
-  fun `maps files preserving size, duration and mimeType`() {
+  fun `maps files preserving size, duration and playback capabilities`() {
     val files =
       listOf(
-        BookFileEntity(bookFileId = "f1", name = "File 1", size = 1024L, duration = 12.5, mimeType = "audio/mpeg", bookId = "book-1"),
+        BookFileEntity(
+          bookFileId = "f1",
+          name = "File 1",
+          size = 1024L,
+          duration = 12.5,
+          mimeType = "audio/mp4",
+          codec = "eac3",
+          channels = 6,
+          bookId = "book-1",
+        ),
       )
 
     val result = converter.apply(entity(files = files))
@@ -75,7 +84,9 @@ class CachedBookEntityDetailedConverterTest {
     assertEquals("File 1", result.files[0].name)
     assertEquals(1024L, result.files[0].size)
     assertEquals(12.5, result.files[0].duration)
-    assertEquals("audio/mpeg", result.files[0].mimeType)
+    assertEquals("audio/mp4", result.files[0].mimeType)
+    assertEquals("eac3", result.files[0].codec)
+    assertEquals(6, result.files[0].channels)
   }
 
   @Test

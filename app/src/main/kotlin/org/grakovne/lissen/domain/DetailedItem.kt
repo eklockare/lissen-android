@@ -38,6 +38,8 @@ data class BookFile(
   val duration: Double,
   val size: Long?,
   val mimeType: String,
+  val codec: String? = null,
+  val channels: Int? = null,
 ) : Serializable
 
 @Keep

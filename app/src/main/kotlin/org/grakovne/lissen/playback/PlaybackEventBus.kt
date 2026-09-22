@@ -41,7 +41,9 @@ sealed class PlaybackEvent {
 }
 
 sealed class PlaybackCommand {
-  data object PreparePlayback : PlaybackCommand()
+  data class PreparePlayback(
+    val forceTranscode: Boolean = false,
+  ) : PlaybackCommand()
 
   data class SetTimer(
     val delay: Double,

@@ -14,8 +14,6 @@ import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,10 +63,10 @@ class PlaybackService : MediaLibraryService() {
     playerServiceScope.launch {
       playbackEventBus.commands.collect { command ->
         when (command) {
-          PlaybackCommand.PreparePlayback -> {
-            Timber.d("Command received: PREPARE_PLAYBACK")
+          is PlaybackCommand.PreparePlayback -> {
+            Timber.d("Command received: PREPARE_PLAYBACK forceTranscode=${command.forceTranscode}")
             val book = sharedPreferences.getPlayingItem()
-            book?.let { launch { preparePlayback(it) } }
+            book?.let { launch { preparePlayback(it, command.forceTranscode) } }
           }
 
           is PlaybackCommand.SetTimer -> {
@@ -116,33 +114,26 @@ class PlaybackService : MediaLibraryService() {
   }
 
   @OptIn(UnstableApi::class)
-  private suspend fun preparePlayback(book: DetailedItem) {
+  private suspend fun preparePlayback(
+    book: DetailedItem,
+    forceTranscode: Boolean,
+  ) {
     exoPlayer.playWhenReady = false
 
     withContext(Dispatchers.IO) {
-      val prepareQueue =
-        async {
-          if (book.chapters.isEmpty()) {
-            Timber.w("Can't build playing queue: book has no chapters (bookId=${book.id})")
+      if (book.chapters.isEmpty()) {
+        Timber.w("Can't build playing queue: book has no chapters (bookId=${book.id})")
+        return@withContext
+      }
 
-            return@async
-          }
+      val playbackSession = playbackSynchronizationService.startPlaybackSynchronization(book, forceTranscode)
+      val itemsWithPosition = bookToChapterMediaItems(book, playbackSession)
 
-          val itemsWithPosition = bookToChapterMediaItems(book)
-
-          withContext(Dispatchers.Main) {
-            exoPlayer.setMediaItems(itemsWithPosition.mediaItems)
-            exoPlayer.prepare()
-            exoPlayer.seekTo(itemsWithPosition.startIndex, itemsWithPosition.startPositionMs)
-          }
-        }
-
-      val prepareSession =
-        async {
-          playbackSynchronizationService.startPlaybackSynchronization(book)
-        }
-
-      awaitAll(prepareSession, prepareQueue)
+      withContext(Dispatchers.Main) {
+        exoPlayer.setMediaItems(itemsWithPosition.mediaItems)
+        exoPlayer.prepare()
+        exoPlayer.seekTo(itemsWithPosition.startIndex, itemsWithPosition.startPositionMs)
+      }
 
       playbackEventBus.emit(PlaybackEvent.PlaybackReady)
     }
@@ -219,7 +210,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     @UnstableApi
-    fun bookToChapterMediaItems(book: DetailedItem): MediaItemsWithStartPosition {
+    fun bookToChapterMediaItems(
+      book: DetailedItem,
+      playbackSession: org.grakovne.lissen.domain.PlaybackSession? = null,
+    ): MediaItemsWithStartPosition {
       var (chapterIndex, chapterOffset) =
         book
           .progress
@@ -235,15 +229,34 @@ class PlaybackService : MediaLibraryService() {
         chapterOffset = 0.0
       }
 
+      val remoteTracksByFileId =
+        book.files
+          .mapIndexedNotNull { index, file ->
+            playbackSession
+              ?.tracks
+              ?.let { tracks -> tracks.find { it.index == index + 1 } ?: tracks.getOrNull(index) }
+              ?.let { file.id to it }
+          }.toMap()
+
       val chapterMediaItems =
         resolveChapterToFiles(chapters = book.chapters, files = book.files) { index, chapter, resolvedFiles ->
+          val playbackFiles =
+            ArrayList(
+              resolvedFiles.map { clip ->
+                val remoteTrack = remoteTracksByFileId[clip.fileId]
+                clip.copy(
+                  remoteUri = remoteTrack?.contentUrl,
+                  remoteMimeType = remoteTrack?.mimeType,
+                )
+              },
+            )
           MediaItem
             .Builder()
             .setMediaId(LissenMediaSourceFactory.MediaId(book.id, index).toString())
             .setRequestMetadata(
               MediaItem.RequestMetadata
                 .Builder()
-                .setExtras(Bundle().apply { putParcelableArrayList(FILE_SEGMENTS, resolvedFiles) })
+                .setExtras(Bundle().apply { putParcelableArrayList(FILE_SEGMENTS, playbackFiles) })
                 .build(),
             ).setMediaMetadata(
               MediaMetadata

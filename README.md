@@ -23,6 +23,9 @@ power-user extras below, welcome.
   tabs make the offline library one tap away; every library row shows whether a
   book is downloaded or downloading. "Downloaded first" works with every sorter
   and preserves series, author, and smart-author grouping.
+- **Automatic offline mode** — a failed or unavailable connection switches the app
+  to downloaded books without changing the user's All/Downloads selection, with a
+  visible retry action when the server is reachable again.
 - **Folders** — group books into local folders. Foldered books leave the main All
   Audiobooks catalog (including grouped children), while cached copies remain
   visible in Downloads so offline content never becomes unreachable.
@@ -35,7 +38,8 @@ power-user extras below, welcome.
   threshold.
 - **Opinionated player** — always-visible, scrollable chapter list (no
   expand/collapse gestures), one-tap full-book download, sleep-timer presets
-  including 45 min.
+  including 45 min. Device and bundled software decoders are both available; a
+  decoder failure retries once through Audiobookshelf transcoding.
 - **Audiobooks only** — podcast support is removed to keep the app simple. If you
   listen to podcasts through Audiobookshelf, use the original Lissen.
 

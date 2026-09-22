@@ -65,7 +65,8 @@ class LissenMediaSchemeConverterTest {
       val uri = stubUri(scheme = "lissen", segments = listOf("book-123", "file-456"))
       val result = unapply(uri)
       assertNotNull(result)
-      assertEquals("book-123" to "file-456", result)
+      assertEquals("book-123", result?.mediaItemId)
+      assertEquals("file-456", result?.fileId)
     }
 
     @Test
@@ -73,8 +74,8 @@ class LissenMediaSchemeConverterTest {
       val uri = stubUri(scheme = "lissen", segments = listOf("li_abc123", "ino_xyz789"))
       val result = unapply(uri)
       assertNotNull(result)
-      assertEquals("li_abc123", result!!.first)
-      assertEquals("ino_xyz789", result.second)
+      assertEquals("li_abc123", result!!.mediaItemId)
+      assertEquals("ino_xyz789", result.fileId)
     }
 
     @Test
@@ -82,8 +83,8 @@ class LissenMediaSchemeConverterTest {
       val uri = stubUri(scheme = "lissen", segments = listOf("123456", "789012"))
       val result = unapply(uri)
       assertNotNull(result)
-      assertEquals("123456", result!!.first)
-      assertEquals("789012", result.second)
+      assertEquals("123456", result!!.mediaItemId)
+      assertEquals("789012", result.fileId)
     }
   }
 
@@ -94,6 +95,8 @@ class LissenMediaSchemeConverterTest {
     val uri = mockk<Uri>()
     every { uri.scheme } returns scheme
     every { uri.pathSegments } returns segments
+    every { uri.getQueryParameter("remote") } returns null
+    every { uri.getQueryParameter("mime") } returns null
     return uri
   }
 }

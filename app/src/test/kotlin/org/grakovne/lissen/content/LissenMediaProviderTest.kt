@@ -6,6 +6,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.grakovne.lissen.channel.audiobookshelf.AudiobookshelfChannelProvider
 import org.grakovne.lissen.channel.common.ChannelAuthService
@@ -13,6 +14,7 @@ import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.LibraryGrouping
+import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.LocalCacheRepository
 import org.grakovne.lissen.content.cache.temporary.CachedBookmarkProvider
 import org.grakovne.lissen.content.cache.temporary.CachedCoverProvider
@@ -28,6 +30,7 @@ import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PagedItems
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
+import org.grakovne.lissen.domain.PlaybackSessionSource
 import org.grakovne.lissen.domain.PlayingChapter
 import org.grakovne.lissen.domain.RecentBook
 import org.grakovne.lissen.domain.UserAccount
@@ -49,6 +52,8 @@ class LissenMediaProviderTest {
   private val folderRepository = mockk<FolderRepository>(relaxed = true)
   private val mediaChannel = mockk<MediaChannel>(relaxed = true)
   private val authService = mockk<ChannelAuthService>(relaxed = true)
+  private val networkService = mockk<NetworkService>(relaxed = true)
+  private val offline = MutableStateFlow(false)
 
   private lateinit var provider: LissenMediaProvider
 
@@ -56,6 +61,8 @@ class LissenMediaProviderTest {
   fun setup() {
     every { channelProvider.provideMediaChannel() } returns mediaChannel
     every { channelProvider.provideChannelAuth() } returns authService
+    offline.value = false
+    every { networkService.offline } returns offline
     provider =
       LissenMediaProvider(
         preferences,
@@ -64,6 +71,7 @@ class LissenMediaProviderTest {
         cachedCoverProvider,
         cachedBookmarkProvider,
         folderRepository,
+        networkService,
       )
   }
 
@@ -129,6 +137,20 @@ class LissenMediaProviderTest {
         val result = provider.fetchBook("book-1")
 
         assertInstanceOf(OperationResult.Error::class.java, result)
+      }
+
+    @Test
+    fun `falls back to a downloaded book when the server becomes unreachable`() =
+      runBlocking {
+        val item = detailedItem("book-1")
+        every { preferences.isForceCache() } returns false
+        coEvery { mediaChannel.fetchBook("book-1") } returns OperationResult.Error(OperationError.NetworkError)
+        coEvery { localCacheRepository.fetchBook("book-1") } returns item
+
+        val result = provider.fetchBook("book-1")
+
+        assertEquals("book-1", (result as OperationResult.Success).data.id)
+        verify { networkService.reportServerUnreachable() }
       }
   }
 
@@ -903,6 +925,18 @@ class LissenMediaProviderTest {
   @Nested
   inner class StartPlayback {
     @Test
+    fun `uses a local session without contacting ABS while automatically offline`() =
+      runBlocking {
+        every { preferences.isForceCache() } returns false
+        offline.value = true
+
+        val result = provider.startPlayback("book-1", "ep-1", listOf("audio/mp4"), "device-1")
+
+        assertEquals(PlaybackSessionSource.LOCAL, (result as OperationResult.Success).data.sessionSource)
+        coVerify(exactly = 0) { mediaChannel.startPlayback(any(), any(), any(), any(), any()) }
+      }
+
+    @Test
     fun `returns remote session on channel success`() =
       runBlocking {
         val session = PlaybackSession.remote("session-1", "book-1")
@@ -1019,7 +1053,7 @@ class LissenMediaProviderTest {
       }
 
     @Test
-    fun `returns Error from markAsListened when channel call fails and force cache disabled`() =
+    fun `keeps local listened state when channel is unreachable`() =
       runBlocking {
         every { preferences.isForceCache() } returns false
         coEvery {
@@ -1028,8 +1062,8 @@ class LissenMediaProviderTest {
 
         val result = provider.markAsListened("book-1", false)
 
-        assertInstanceOf(OperationResult.Error::class.java, result)
-        assertEquals(OperationError.NetworkError, (result as OperationResult.Error).code)
+        assertInstanceOf(OperationResult.Success::class.java, result)
+        verify { networkService.reportServerUnreachable() }
       }
 
     @Test
@@ -1097,6 +1131,25 @@ class LissenMediaProviderTest {
 
       assertInstanceOf(OperationResult.Success::class.java, result)
       assertEquals(localUri, (result as OperationResult.Success).data)
+    }
+
+    @Test
+    fun `prefers negotiated HLS stream over local container while online`() {
+      val localUri = mockk<Uri>()
+      val hlsUri = mockk<Uri>()
+      every { preferences.isForceCache() } returns false
+      every { localCacheRepository.provideFileUri("book-1", "file-1") } returns localUri
+
+      val result =
+        provider.provideFileUri(
+          "book-1",
+          "file-1",
+          hlsUri,
+          "application/vnd.apple.mpegurl",
+        )
+
+      assertInstanceOf(OperationResult.Success::class.java, result)
+      assertEquals(hlsUri, (result as OperationResult.Success).data)
     }
 
     @Test

@@ -102,6 +102,41 @@ class LocalFallbackDataSourceTest {
   }
 
   @Test
+  fun rethrows_hls_network_error_instead_of_switching_to_local_container() {
+    val localFile = writeTempFile(payload)
+    val localUri = Uri.fromFile(localFile)
+    val hlsRequest =
+      apply(
+        "book-1",
+        "file-1",
+        remoteUri.toString(),
+        "application/vnd.apple.mpegurl",
+      )
+
+    every {
+      mediaProvider.provideFileUri(
+        "book-1",
+        "file-1",
+        remoteUri,
+        "application/vnd.apple.mpegurl",
+      )
+    } returns OperationResult.Success(remoteUri)
+    every { mediaProvider.provideFileUri("book-1", "file-1") } returns
+      OperationResult.Success(localUri)
+
+    val dataSource =
+      LocalFallbackDataSource(
+        upstream = FakeNetworkDataSource(payload, serveBeforeFailure = 100),
+        local = FileDataSource(),
+        mediaProvider = mediaProvider,
+      )
+
+    dataSource.open(DataSpec.Builder().setUri(hlsRequest).build())
+
+    assertThrows(IOException::class.java) { drainOpened(dataSource) }
+  }
+
+  @Test
   fun reads_local_file_directly_without_touching_network_when_already_cached() {
     val localFile = writeTempFile(payload)
     val localUri = Uri.fromFile(localFile)

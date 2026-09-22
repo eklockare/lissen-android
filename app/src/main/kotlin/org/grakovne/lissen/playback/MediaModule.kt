@@ -1,8 +1,6 @@
 package org.grakovne.lissen.playback
 
 import android.content.Context
-import android.widget.Toast
-import android.widget.Toast.LENGTH_SHORT
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -20,7 +18,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import org.grakovne.lissen.R
 import org.grakovne.lissen.channel.audiobookshelf.common.api.RequestHeadersProvider
 import org.grakovne.lissen.common.AudioFocusLossPolicy
 import org.grakovne.lissen.content.LissenMediaProvider
@@ -65,10 +62,14 @@ object MediaModule {
     mediaProvider: LissenMediaProvider,
   ): ExoPlayer {
     val renderersFactory =
-      when (sharedPreferences.getSoftwareCodecsEnabled()) {
-        true -> SoftwareCodecRendersFactory(context)
-        false -> DefaultRenderersFactory(context)
-      }
+      DefaultRenderersFactory(context)
+        .setEnableDecoderFallback(true)
+        .setExtensionRendererMode(
+          when (sharedPreferences.getSoftwareCodecsEnabled()) {
+            true -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+            false -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+          },
+        )
 
     val player =
       ExoPlayer
@@ -101,7 +102,7 @@ object MediaModule {
           ),
         ).build()
 
-    player.addAnalyticsListener(mediaCodecListener(context))
+    player.addAnalyticsListener(mediaCodecListener())
     return player
   }
 
@@ -125,7 +126,7 @@ object MediaModule {
 }
 
 @UnstableApi
-private fun mediaCodecListener(context: Context): AnalyticsListener =
+private fun mediaCodecListener(): AnalyticsListener =
   object : AnalyticsListener {
     override fun onAudioDecoderInitialized(
       eventTime: AnalyticsListener.EventTime,
@@ -140,13 +141,7 @@ private fun mediaCodecListener(context: Context): AnalyticsListener =
       eventTime: AnalyticsListener.EventTime,
       audioCodecError: Exception,
     ) {
-      Toast
-        .makeText(
-          context,
-          context.getString(R.string.codes_not_supported_warning_toast),
-          LENGTH_SHORT,
-        ).show()
-
+      Timber.w(audioCodecError, "Audio codec error; decoder fallback or server transcoding may recover playback")
       super.onAudioCodecError(eventTime, audioCodecError)
     }
   }

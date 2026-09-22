@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.CacheState
 import org.grakovne.lissen.content.cache.persistent.ContentCachingManager
 import org.grakovne.lissen.content.cache.persistent.ContentCachingProgress
@@ -47,6 +48,7 @@ class CachingModelViewTest {
   private val preferences = mockk<LissenSharedPreferences>(relaxed = true)
   private val cachedCoverProvider = mockk<CachedCoverProvider>(relaxed = true)
   private val seriesCoverProvider = mockk<SeriesCoverProvider>(relaxed = true)
+  private val networkService = mockk<NetworkService>(relaxed = true)
 
   private val statusFlow = MutableSharedFlow<Pair<String, CacheState>>(replay = 1)
 
@@ -57,6 +59,7 @@ class CachingModelViewTest {
     Dispatchers.setMain(testDispatcher)
     every { contentCachingProgress.statusFlow } returns statusFlow
     every { preferences.forceCacheFlow } returns flowOf(false)
+    every { networkService.offline } returns MutableStateFlow(false)
 
     viewModel =
       CachingModelView(
@@ -67,6 +70,7 @@ class CachingModelViewTest {
         preferences,
         cachedCoverProvider,
         seriesCoverProvider,
+        networkService,
       )
   }
 
@@ -144,6 +148,7 @@ class CachingModelViewTest {
             preferences,
             cachedCoverProvider,
             seriesCoverProvider,
+            networkService,
           )
 
         val state = vm.downloadState("book-1").first()
@@ -166,6 +171,7 @@ class CachingModelViewTest {
             preferences,
             cachedCoverProvider,
             seriesCoverProvider,
+            networkService,
           )
 
         val emissions = mutableListOf<BookDownloadState>()

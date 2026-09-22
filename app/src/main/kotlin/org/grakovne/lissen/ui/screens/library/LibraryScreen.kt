@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -153,7 +154,8 @@ fun LibraryScreen(
   val selectionActive by libraryViewModel.selectionActive.collectAsState()
   val selectedBookIds by libraryViewModel.selectedBookIds.collectAsState()
   val downloadedIds by cachingModelView.cachedBookIds.collectAsState()
-  val downloadsOnly by cachingModelView.forceCache.collectAsState(false)
+  val downloadsOnly by cachingModelView.localCacheActive.collectAsState()
+  val automaticallyOffline by networkService.offline.collectAsState()
   val runningDownloads by cachingModelView.runningDownloads.collectAsState()
   val resolveDownloadState = { bookId: String -> cachingModelView.downloadStateOf(bookId, downloadedIds, runningDownloads) }
   val folders by libraryViewModel.folders.collectAsState()
@@ -184,6 +186,7 @@ fun LibraryScreen(
       }
 
       if (showPullRefreshing) {
+        cachingModelView.retryOnline()
         pullRefreshing = true
       }
 
@@ -262,13 +265,6 @@ fun LibraryScreen(
     }
   }
 
-  fun isRecentVisible(): Boolean {
-    val fetchAvailable = networkService.isNetworkAvailable() || cachingModelView.localCacheUsing()
-    val hasContent = recentBooks.isEmpty().not()
-
-    return searchRequested.not() && hasContent && fetchAvailable
-  }
-
   LaunchedEffect(Unit) {
     val emptyContent = library.itemCount == 0
     val libraryChanged = currentLibraryId != settingsViewModel.fetchPreferredLibraryId()
@@ -294,12 +290,20 @@ fun LibraryScreen(
     }
   }
 
-  val recentVisible by remember { derivedStateOf { isRecentVisible() } }
+  val recentVisible = searchRequested.not() && recentBooks.isNotEmpty() && (automaticallyOffline.not() || downloadsOnly)
 
   fun selectDownloadsOnly(enabled: Boolean) {
-    if (enabled == cachingModelView.localCacheUsing()) return
+    val retryingAutomaticOffline = !enabled && automaticallyOffline
+    if (retryingAutomaticOffline) {
+      cachingModelView.retryOnline()
+    }
 
-    cachingModelView.setForceCache(enabled)
+    val selectionChanged = enabled != cachingModelView.forceCacheUsing()
+    if (!selectionChanged && !retryingAutomaticOffline) return
+
+    if (selectionChanged) {
+      cachingModelView.setForceCache(enabled)
+    }
     playerViewModel.book.value?.let { playerViewModel.preparePlayback(it.id) }
     libraryViewModel.resetGroupExpansion()
     refreshContent(showPullRefreshing = false)
@@ -425,6 +429,40 @@ fun LibraryScreen(
           contentPadding = PaddingValues(horizontal = 16.dp),
           horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+          if (automaticallyOffline) {
+            item(key = "offline_banner", span = { GridItemSpan(maxLineSpan) }) {
+              Surface(
+                color = colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .testTag("offlineBanner"),
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                  Text(
+                    text = pluralStringResource(R.plurals.offline_banner_message, downloadedIds.size, downloadedIds.size),
+                    color = colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f),
+                  )
+                  TextButton(
+                    onClick = {
+                      cachingModelView.retryOnline()
+                      refreshContent(showPullRefreshing = false)
+                    },
+                    modifier = Modifier.testTag("offlineRetry"),
+                  ) {
+                    Text(stringResource(R.string.offline_banner_retry))
+                  }
+                }
+              }
+            }
+          }
+
           item(key = "recent_books", span = { GridItemSpan(maxLineSpan) }) {
             val showRecent = recentVisible
 

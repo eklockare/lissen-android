@@ -46,6 +46,8 @@ class CachedBookEntityDetailedConverter
               size = fileEntity.size,
               duration = fileEntity.duration,
               mimeType = fileEntity.mimeType,
+              codec = fileEntity.codec,
+              channels = fileEntity.channels,
             )
           },
         chapters =

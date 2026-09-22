@@ -32,8 +32,8 @@ class PlaybackSynchronizationService
     private val sharedPreferences: LissenSharedPreferences,
   ) {
     private var currentItem: DetailedItem? = null
-    private var currentChapterIndex: Int? = null
     private var playbackSession: PlaybackSession? = null
+    private var transcodeRequested = false
     private val serviceScope = MainScope()
     private var syncJob: Job? = null
     private val syncRunner = CoalescingRunner<PlaybackProgress>()
@@ -53,11 +53,24 @@ class PlaybackSynchronizationService
       )
     }
 
-    fun startPlaybackSynchronization(item: DetailedItem) {
+    suspend fun startPlaybackSynchronization(
+      item: DetailedItem,
+      forceTranscode: Boolean = false,
+    ): PlaybackSession {
       Timber.d("Starting playback synchronization for ${item.id}")
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
       currentItem = item
+      transcodeRequested = forceTranscode || MimeTypeProvider.requiresServerTranscoding(item.files)
+      if (transcodeRequested) {
+        Timber.i(
+          "Server transcoding requested for ${item.id}: " +
+            item.files.joinToString { "${it.codec ?: "unknown"}/${it.channels ?: 0}ch/${it.mimeType}" },
+        )
+      }
+      val progress = item.progress?.currentTime ?: 0.0
+      playbackSession = openPlaybackSession(progress)
+      return playbackSession ?: PlaybackSession.local(item.id)
     }
 
     fun cancelSynchronization() {
@@ -114,15 +127,11 @@ class PlaybackSynchronizationService
       currentItem: DetailedItem,
       overallProgress: PlaybackProgress,
     ) {
-      val currentIndex = calculateChapterIndex(currentItem, overallProgress.currentTotalTime)
-
       if (playbackSession == null ||
         playbackSession?.itemId != currentItem.id ||
-        currentIndex != currentChapterIndex ||
         playbackSession?.sessionSource == PlaybackSessionSource.LOCAL
       ) {
-        openPlaybackSession(overallProgress)
-        currentChapterIndex = currentIndex
+        openPlaybackSession(overallProgress.currentTotalTime)
       }
 
       playbackSession?.let {
@@ -148,26 +157,33 @@ class PlaybackSynchronizationService
           onSuccess = {},
           onFailure = {
             when (it.code) {
-              OperationError.NotFoundError -> openPlaybackSession(overallProgress)
-              else -> Unit
+              OperationError.NotFoundError -> {
+                openPlaybackSession(overallProgress.currentTotalTime)
+                Unit
+              }
+
+              else -> {
+                Unit
+              }
             }
           },
         )
 
-    private suspend fun openPlaybackSession(overallProgress: PlaybackProgress) =
+    private suspend fun openPlaybackSession(overallPosition: Double): PlaybackSession? =
       currentItem
         ?.let { item ->
-          Timber.d("Opening new playback session for ${item.id} at position=${overallProgress.currentTotalTime.toInt()}s")
-          val chapterIndex = calculateChapterIndex(item, overallProgress.currentTotalTime)
+          Timber.d("Opening new playback session for ${item.id} at position=${overallPosition.toInt()}s")
+          val chapterIndex = calculateChapterIndex(item, overallPosition).coerceIn(item.chapters.indices)
           mediaChannel
             .startPlayback(
               itemId = item.id,
               deviceId = sharedPreferences.getDeviceId(),
-              supportedMimeTypes = MimeTypeProvider.getSupportedMimeTypes(),
+              supportedMimeTypes = MimeTypeProvider.getSupportedMimeTypes(item.files),
               chapterId = item.chapters[chapterIndex].id,
+              forceTranscode = transcodeRequested,
             ).fold(
-              onSuccess = { playbackSession = it },
-              onFailure = {},
+              onSuccess = { it.also { opened -> playbackSession = opened } },
+              onFailure = { null },
             )
         }
 

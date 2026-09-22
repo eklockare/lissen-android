@@ -20,6 +20,8 @@ data class FileClip(
   val fileId: String,
   val clipStart: Double,
   val clipEnd: Double,
+  val remoteUri: String? = null,
+  val remoteMimeType: String? = null,
 ) : Parcelable
 
 @UnstableApi
@@ -68,7 +70,8 @@ class LissenMediaSourceFactory(
         .createMediaSource(
           MediaItem
             .Builder()
-            .setUri(apply(bookId, fileId))
+            .setUri(apply(bookId, fileId, remoteUri, remoteMimeType))
+            .apply { remoteMimeType?.let { setMimeType(it) } }
             .apply { metadata?.let { setMediaMetadata(it) } }
             .build(),
         ).let {

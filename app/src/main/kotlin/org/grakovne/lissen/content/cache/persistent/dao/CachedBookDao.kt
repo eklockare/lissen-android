@@ -79,6 +79,8 @@ interface CachedBookDao {
             name = file.name,
             duration = file.duration,
             mimeType = file.mimeType,
+            codec = file.codec,
+            channels = file.channels,
             bookId = book.id,
             size = file.size ?: 0,
           )

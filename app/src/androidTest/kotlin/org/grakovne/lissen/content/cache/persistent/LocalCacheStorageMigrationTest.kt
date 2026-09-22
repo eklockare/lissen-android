@@ -229,6 +229,32 @@ class LocalCacheStorageMigrationTest {
     }
   }
 
+  @Test
+  fun migrate21To22_addsNullableCodecAndChannels_andKeepsExistingFiles() {
+    helper.createDatabase(TEST_DB, 21).use { db ->
+      db.execSQL(
+        """
+        INSERT INTO detailed_books (id, title, duration, createdAt, updatedAt)
+        VALUES ('book-1', 'Harry Potter', 0, 0, 0)
+        """.trimIndent(),
+      )
+      db.execSQL(
+        """
+        INSERT INTO book_files (bookFileId, name, size, duration, mimeType, bookId)
+        VALUES ('file-1', 'Chamber of Secrets.m4b', 3325413270, 34627.0, 'audio/mp4', 'book-1')
+        """.trimIndent(),
+      )
+    }
+
+    val db = helper.runMigrationsAndValidate(TEST_DB, 22, true, MIGRATION_21_22)
+
+    db.query("SELECT codec, channels FROM book_files WHERE bookFileId = 'file-1'").use { cursor ->
+      assertTrue(cursor.moveToFirst())
+      assertTrue(cursor.isNull(cursor.getColumnIndexOrThrow("codec")))
+      assertTrue(cursor.isNull(cursor.getColumnIndexOrThrow("channels")))
+    }
+  }
+
   companion object {
     private const val TEST_DB = "local-cache-migration-test"
   }

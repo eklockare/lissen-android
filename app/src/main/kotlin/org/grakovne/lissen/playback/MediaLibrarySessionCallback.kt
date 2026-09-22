@@ -27,7 +27,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.persistence.preferences.LissenSharedPreferences
 import org.grakovne.lissen.playback.service.PlaybackService
@@ -206,12 +205,10 @@ class MediaLibrarySessionCallback
                 .fetchBook(bookId)
                 .foldAsync(
                   onSuccess = {
-                    async {
-                      preferences.savePlayingItem(it)
-                      playbackSynchronizationService.startPlaybackSynchronization(it)
-                    }
+                    preferences.savePlayingItem(it)
+                    val playbackSession = playbackSynchronizationService.startPlaybackSynchronization(it)
                     mediaRepository.registerPlayingBook(it)
-                    PlaybackService.bookToChapterMediaItems(it)
+                    PlaybackService.bookToChapterMediaItems(it, playbackSession)
                   },
                   onFailure = { MediaItemsWithStartPosition(emptyList(), 0, 0) },
                 )

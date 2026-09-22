@@ -25,6 +25,7 @@ active [ROADMAP.md](ROADMAP.md) and the durable behavior in
 | WP-14 | 2026-07-09 | All/Downloads home tabs, relocated library picker, correct folded paging. |
 | WP-15 | 2026-07-10 | Cover shimmer/offline correctness and author-cover identity. |
 | WP-16 | 2026-07-11 | Persistent composite mosaics, folder exclusivity in grouped feeds, and grouped downloaded-first ordering. |
+| WP-17 | 2026-08-16 | Automatic downloaded-library offline mode plus codec-aware direct-play advertisement, proactive surround transcoding, MIME-correct negotiated HLS playback, hardware/software decoder fallback, and one-time transcode recovery. |
 
 ## Roadmap completion
 

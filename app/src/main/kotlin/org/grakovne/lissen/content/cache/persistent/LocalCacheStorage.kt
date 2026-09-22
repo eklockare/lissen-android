@@ -26,7 +26,7 @@ import org.grakovne.lissen.content.cache.persistent.entity.MediaProgressEntity
     FolderEntity::class,
     FolderItemEntity::class,
   ],
-  version = 21,
+  version = 22,
   exportSchema = true,
 )
 abstract class LocalCacheStorage : RoomDatabase() {

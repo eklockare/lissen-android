@@ -74,6 +74,8 @@ data class BookFileEntity(
   val size: Long,
   val duration: Double,
   val mimeType: String,
+  val codec: String? = null,
+  val channels: Int? = null,
   val bookId: String,
 ) : Serializable
 

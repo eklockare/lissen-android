@@ -9,6 +9,7 @@ import org.grakovne.lissen.domain.BookSeries
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.MediaProgress
 import org.grakovne.lissen.domain.PlayingChapter
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -77,6 +78,10 @@ class BookResponseConverter
             .audioFiles
             ?.sortedBy { it.index }
             ?.map {
+              Timber.d(
+                "ABS audio file: itemId=${item.id}, fileId=${it.ino}, mime=${it.mimeType}, " +
+                  "codec=${it.codec}, channels=${it.channels}, sampleRate=${it.sampleRate}",
+              )
               BookFile(
                 id = it.ino,
                 name =
@@ -86,6 +91,8 @@ class BookResponseConverter
                 duration = it.duration ?: 0.0,
                 mimeType = it.mimeType,
                 size = it.metadata.size,
+                codec = it.codec,
+                channels = it.channels,
               )
             }
             ?: emptyList(),

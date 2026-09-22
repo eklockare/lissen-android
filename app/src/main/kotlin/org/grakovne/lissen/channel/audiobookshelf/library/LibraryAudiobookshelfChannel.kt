@@ -315,6 +315,7 @@ class LibraryAudiobookshelfChannel
       episodeId: String,
       supportedMimeTypes: List<String>,
       deviceId: String,
+      forceTranscode: Boolean,
     ): OperationResult<PlaybackSession> {
       val request =
         PlaybackStartRequest(
@@ -325,7 +326,7 @@ class LibraryAudiobookshelfChannel
               deviceId = deviceId,
               deviceName = getClientName(),
             ),
-          forceTranscode = false,
+          forceTranscode = forceTranscode,
           forceDirectPlay = false,
           mediaPlayer = getClientName(),
         )
@@ -334,7 +335,13 @@ class LibraryAudiobookshelfChannel
         .startPlayback(
           itemId = bookId,
           request = request,
-        ).map { sessionResponseConverter.apply(it) }
+        ).map { response ->
+          val host = fetchConnectionHost().fold(onSuccess = { it.url }, onFailure = { null })
+          val session = sessionResponseConverter.apply(response)
+          session.copy(
+            tracks = session.tracks.map { track -> track.copy(contentUrl = resolveContentUrl(host, track.contentUrl)) },
+          )
+        }
     }
 
     override suspend fun fetchBook(bookId: String): OperationResult<DetailedItem> =
@@ -360,3 +367,17 @@ class LibraryAudiobookshelfChannel
       private const val MAX_CONCURRENT_FETCH = 3
     }
   }
+
+internal fun resolveContentUrl(
+  host: String?,
+  contentUrl: String,
+): String {
+  if (contentUrl.startsWith("http://") || contentUrl.startsWith("https://") || host == null) {
+    return contentUrl
+  }
+
+  return java.net
+    .URI(host.trimEnd('/') + "/")
+    .resolve(contentUrl)
+    .toString()
+}

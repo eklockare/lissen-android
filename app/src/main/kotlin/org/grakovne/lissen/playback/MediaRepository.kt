@@ -110,6 +110,8 @@ class MediaRepository
         onTick = { _playingBook.value?.let { updateProgress(it) } },
       )
 
+    private var transcodeRetryAttempted = false
+
     init {
       val controllerBuilder = MediaController.Builder(context, token)
       val futureController = controllerBuilder.buildAsync()
@@ -188,9 +190,23 @@ class MediaRepository
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                  Timber.e(error, "Playback error: ${error.errorCodeName}")
+                  Timber.e(
+                    error,
+                    "Playback error: ${error.errorCodeName}, book=${_playingBook.value?.id}, " +
+                      "mimeTypes=${_playingBook.value?.files?.map { it.mimeType }?.distinct()}",
+                  )
                   progressPoller.stop()
                   _isPlaying.value = false
+
+                  if (!transcodeRetryAttempted && error.isDecoderFailure()) {
+                    Timber.w("Retrying playback with Audiobookshelf transcoding after ${error.errorCodeName}")
+                    transcodeRetryAttempted = true
+                    _isPlaybackReady.value = false
+                    _playAfterPrepare.value = true
+                    eventBus.send(PlaybackCommand.PreparePlayback(forceTranscode = true))
+                    return
+                  }
+
                   _playAfterPrepare.value = false
                   _mediaPreparingError.value = true
                 }
@@ -436,8 +452,9 @@ class MediaRepository
 
         _playingBook.value = book
         preferences.savePlayingItem(book)
+        transcodeRetryAttempted = false
 
-        eventBus.send(PlaybackCommand.PreparePlayback)
+        eventBus.send(PlaybackCommand.PreparePlayback())
       }
     }
 
@@ -607,6 +624,11 @@ class MediaRepository
       private fun getSeekTime(seconds: Int?): Long = seconds?.toLong() ?: 30L
     }
   }
+
+private fun PlaybackException.isDecoderFailure(): Boolean =
+  errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+    errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+    errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
 
 enum class ScrollingDirection {
   FORWARD,

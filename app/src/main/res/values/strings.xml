@@ -86,6 +86,11 @@
     <string name="library_quick_settings_sort_title">Sort by</string>
     <string name="the_library_is_empty">The library is empty</string>
     <string name="the_offline_library_is_empty">No saved books yet</string>
+    <plurals name="offline_banner_message">
+        <item quantity="one">Offline — showing %d downloaded book</item>
+        <item quantity="other">Offline — showing %d downloaded books</item>
+    </plurals>
+    <string name="offline_banner_retry">Retry</string>
     <string name="audiobookshelf_server_is_required">Audiobookshelf server is required</string>
     <string name="no_internet_connection">No internet connection</string>
     <string name="app_crach_toast">Sorry for the application crash\nLogs have been sent for analysis</string>
@@ -191,8 +196,8 @@
     <string name="settings_screen_advanced_preferences_description">Diagnostics, logging, and other options</string>
     <string name="settings_screen_crash_report_title">Crash reporting</string>
     <string name="settings_screen_crash_report_description">Send reports if the app crashes</string>
-    <string name="settings_screen_software_codecs_enabled_title">Force software decoding</string>
-    <string name="settings_screen_software_codecs_enabled_description">Use software codecs for audio playback</string>
+    <string name="settings_screen_software_codecs_enabled_title">Prefer software decoding</string>
+    <string name="settings_screen_software_codecs_enabled_description">Try bundled software codecs before device codecs; software fallback remains available when this is off</string>
     <string name="settings_screen_audio_focus_loss_policy_title">Playback on notification</string>
     <string name="settings_screen_audio_focus_loss_policy_option_pause">Pause</string>
     <string name="settings_screen_audio_focus_loss_policy_option_lower_volume">Lower volume</string>

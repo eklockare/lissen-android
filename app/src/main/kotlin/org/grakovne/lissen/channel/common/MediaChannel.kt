@@ -92,6 +92,7 @@ interface MediaChannel {
     episodeId: String,
     supportedMimeTypes: List<String>,
     deviceId: String,
+    forceTranscode: Boolean = false,
   ): OperationResult<PlaybackSession>
 
   fun fetchConnectionHost(): OperationResult<Host>

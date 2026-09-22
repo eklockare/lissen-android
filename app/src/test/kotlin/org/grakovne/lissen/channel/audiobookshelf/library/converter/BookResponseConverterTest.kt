@@ -63,6 +63,8 @@ class BookResponseConverterTest {
     duration: Double,
     filename: String = "file-$index.mp3",
     tagTitle: String? = null,
+    codec: String? = null,
+    channels: Int? = null,
   ) = BookAudioFileResponse(
     index = index,
     ino = "ino-$index",
@@ -70,6 +72,8 @@ class BookResponseConverterTest {
     metadata = AudioFileMetadata(filename = filename, ext = ".mp3", size = 0L),
     metaTags = tagTitle?.let { AudioFileTag(tagTitle = it) },
     mimeType = "audio/mpeg",
+    codec = codec,
+    channels = channels,
   )
 
   @Test
@@ -80,6 +84,19 @@ class BookResponseConverterTest {
     assertEquals("lib-1", item.libraryId)
     assertEquals(1000L, item.createdAt)
     assertEquals(2000L, item.updatedAt)
+  }
+
+  @Test
+  fun `audio codec and channels are mapped for playback capability negotiation`() {
+    val item =
+      converter.apply(
+        bookResponse(
+          audioFiles = listOf(audioFile(index = 1, duration = 34_627.0, codec = "eac3", channels = 6)),
+        ),
+      )
+
+    assertEquals("eac3", item.files.single().codec)
+    assertEquals(6, item.files.single().channels)
   }
 
   @Nested

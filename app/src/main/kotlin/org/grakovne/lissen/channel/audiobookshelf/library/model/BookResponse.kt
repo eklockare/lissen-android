@@ -59,6 +59,9 @@ data class BookAudioFileResponse(
   val metadata: AudioFileMetadata,
   val metaTags: AudioFileTag?,
   val mimeType: String,
+  val codec: String? = null,
+  val channels: Int? = null,
+  val sampleRate: Int? = null,
 )
 
 @Keep

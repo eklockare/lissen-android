@@ -78,13 +78,16 @@ internal class LocalFallbackDataSource(
   private var resolvedSpec: DataSpec? = null
   private var bytesRead: Long = 0
   private var usingLocal: Boolean = false
+  private var allowLocalFallback: Boolean = true
 
   override fun open(dataSpec: DataSpec): Long {
-    val (itemId, fileId) = unapply(dataSpec.uri) ?: return openPassthrough(dataSpec)
+    val request = unapply(dataSpec.uri) ?: return openPassthrough(dataSpec)
+    val itemId = request.mediaItemId
+    val fileId = request.fileId
 
     val resolvedUri =
       mediaProvider
-        .provideFileUri(itemId, fileId)
+        .provideFileUri(itemId, fileId, request.remoteUri, request.remoteMimeType)
         .fold(
           onSuccess = { it },
           onFailure = { dataSpec.uri },
@@ -105,6 +108,7 @@ internal class LocalFallbackDataSource(
     resolvedFileId = fileId
     resolvedSpec = spec
     bytesRead = 0
+    allowLocalFallback = !request.remoteMimeType.isHlsMimeType()
 
     return activeDataSource.open(spec)
   }
@@ -132,12 +136,13 @@ internal class LocalFallbackDataSource(
     resolvedFileId = null
     resolvedSpec = null
     bytesRead = 0
+    allowLocalFallback = true
 
     return upstream.open(dataSpec)
   }
 
   private fun switchToLocalIfAvailable(): Boolean {
-    if (usingLocal) return false
+    if (usingLocal || !allowLocalFallback) return false
 
     val itemId = resolvedItemId ?: return false
     val fileId = resolvedFileId ?: return false
@@ -175,4 +180,8 @@ internal class LocalFallbackDataSource(
   override fun getUri() = activeDataSource.uri
 
   override fun close() = activeDataSource.close()
+
+  private fun String?.isHlsMimeType(): Boolean =
+    this.equals("application/vnd.apple.mpegurl", ignoreCase = true) ||
+      this.equals("application/x-mpegurl", ignoreCase = true)
 }

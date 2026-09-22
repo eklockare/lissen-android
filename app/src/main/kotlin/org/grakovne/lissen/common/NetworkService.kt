@@ -7,6 +7,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.grakovne.lissen.domain.NetworkType
 import timber.log.Timber
 import javax.inject.Inject
@@ -22,6 +25,9 @@ class NetworkService
 
     private var cachedNetworkHandle: Long? = null
     private var cachedSsid: String? = null
+
+    private val _offline = MutableStateFlow(!isNetworkAvailable())
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
 
     override fun onCreate() {
       val networkRequest =
@@ -40,6 +46,28 @@ class NetworkService
         }
 
       connectivityManager.registerNetworkCallback(networkRequest, networkCallback)
+      connectivityManager.registerDefaultNetworkCallback(
+        object : ConnectivityManager.NetworkCallback() {
+          override fun onAvailable(network: Network) {
+            _offline.value = false
+          }
+
+          override fun onCapabilitiesChanged(
+            network: Network,
+            networkCapabilities: NetworkCapabilities,
+          ) {
+            if (network == connectivityManager.activeNetwork) {
+              _offline.value = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).not()
+            }
+          }
+
+          override fun onLost(network: Network) {
+            if (connectivityManager.activeNetwork == null) {
+              _offline.value = true
+            }
+          }
+        },
+      )
     }
 
     fun isNetworkAvailable(): Boolean {
@@ -51,6 +79,18 @@ class NetworkService
           ?: return false
 
       return networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun reportServerReachable() {
+      _offline.value = false
+    }
+
+    fun reportServerUnreachable() {
+      _offline.value = true
+    }
+
+    fun retryConnection() {
+      _offline.value = !isNetworkAvailable()
     }
 
     fun getCurrentNetworkType(): NetworkType? {

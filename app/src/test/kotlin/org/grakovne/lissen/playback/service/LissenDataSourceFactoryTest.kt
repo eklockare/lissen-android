@@ -129,7 +129,8 @@ class LissenDataSourceFactoryTest {
     fun `unapply extracts bookId and fileId from valid lissen URI`() {
       val uri = stubUri(scheme = "lissen", segments = listOf("book-abc", "file-xyz"))
       val result = unapply(uri)
-      assertEquals("book-abc" to "file-xyz", result)
+      assertEquals("book-abc", result?.mediaItemId)
+      assertEquals("file-xyz", result?.fileId)
     }
 
     @Test
@@ -179,6 +180,8 @@ class LissenDataSourceFactoryTest {
     val uri = mockk<Uri>()
     every { uri.scheme } returns scheme
     every { uri.pathSegments } returns segments
+    every { uri.getQueryParameter("remote") } returns null
+    every { uri.getQueryParameter("mime") } returns null
     every { uri.toString() } returns "$scheme://stub"
     return uri
   }

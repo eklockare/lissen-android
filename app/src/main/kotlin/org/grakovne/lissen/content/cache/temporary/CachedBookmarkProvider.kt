@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.grakovne.lissen.channel.audiobookshelf.AudiobookshelfChannelProvider
+import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.content.cache.persistent.LocalCacheRepository
 import org.grakovne.lissen.domain.Bookmark
 import org.grakovne.lissen.domain.BookmarkSyncState
@@ -20,6 +21,7 @@ class CachedBookmarkProvider
   constructor(
     private val channelProvider: AudiobookshelfChannelProvider,
     private val localCacheRepository: LocalCacheRepository,
+    private val networkService: NetworkService,
   ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -35,6 +37,10 @@ class CachedBookmarkProvider
 
     suspend fun fetchBookmarks(libraryItemId: String): List<Bookmark> {
       val local = localCacheRepository.fetchBookmarks(libraryItemId)
+
+      if (networkService.offline.value) {
+        return provideBookmarks(libraryItemId)
+      }
 
       local
         .asSequence()
@@ -114,6 +120,10 @@ class CachedBookmarkProvider
 
       localCacheRepository.upsertBookmark(localDraft)
 
+      if (networkService.offline.value) {
+        return localDraft
+      }
+
       scope.launch {
         channelProvider
           .provideMediaChannel()
@@ -139,6 +149,10 @@ class CachedBookmarkProvider
       localCacheRepository.upsertBookmark(
         bookmark.copy(syncState = BookmarkSyncState.PENDING_DELETE),
       )
+
+      if (networkService.offline.value) {
+        return
+      }
 
       scope.launch {
         channelProvider

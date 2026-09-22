@@ -36,8 +36,8 @@ class LissenDataSourceFactoryIntegrationTest {
     val uri = apply("book-abc", "file-xyz")
     val result = unapply(uri)
     assertNotNull(result)
-    assertEquals("book-abc", result!!.first)
-    assertEquals("file-xyz", result.second)
+    assertEquals("book-abc", result!!.mediaItemId)
+    assertEquals("file-xyz", result.fileId)
   }
 
   @Test
@@ -48,6 +48,26 @@ class LissenDataSourceFactoryIntegrationTest {
     val (parsedBookId, parsedFileId) = unapply(uri)!!
     assertEquals(bookId, parsedBookId)
     assertEquals(fileId, parsedFileId)
+  }
+
+  @Test
+  fun apply_unapply_preserves_negotiated_remote_uri() {
+    val remoteUri = "https://abs.example/audio/transcoded.m4a?token=abc&track=1"
+
+    val result = unapply(apply("book-1", "file-1", remoteUri))
+
+    assertNotNull(result)
+    assertEquals(remoteUri, result!!.remoteUri.toString())
+  }
+
+  @Test
+  fun apply_unapply_preserves_negotiated_remote_mime_type() {
+    val mimeType = "application/vnd.apple.mpegurl"
+
+    val result = unapply(apply("book-1", "file-1", "https://abs.example/output.m3u8", mimeType))
+
+    assertNotNull(result)
+    assertEquals(mimeType, result!!.remoteMimeType)
   }
 
   @Test
@@ -184,8 +204,8 @@ class LissenDataSourceFactoryIntegrationTest {
     val uri = apply(bookId, fileId)
     val result = unapply(uri)
     assertNotNull(result)
-    assertEquals(bookId, result!!.first)
-    assertEquals(fileId, result.second)
+    assertEquals(bookId, result!!.mediaItemId)
+    assertEquals(fileId, result.fileId)
   }
 
   @Test
@@ -193,7 +213,7 @@ class LissenDataSourceFactoryIntegrationTest {
     val uri = apply("123456", "789012")
     val result = unapply(uri)
     assertNotNull(result)
-    assertEquals("123456", result!!.first)
-    assertEquals("789012", result.second)
+    assertEquals("123456", result!!.mediaItemId)
+    assertEquals("789012", result.fileId)
   }
 }
