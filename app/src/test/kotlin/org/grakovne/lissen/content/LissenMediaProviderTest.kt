@@ -137,11 +137,12 @@ class LissenMediaProviderTest {
       }
 
     @Test
-    fun `returns Error when channel call fails and force cache disabled`() =
-      runBlocking {
+    fun `returns Error when channel call fails and the book is not downloaded`() =
+      runBlocking<Unit> {
         every { preferences.isForceCache() } returns false
         coEvery { mediaChannel.fetchBook(any()) } returns
           OperationResult.Error(OperationError.NetworkError)
+        coEvery { localCacheRepository.fetchBook("book-1") } returns null
 
         val result = provider.fetchBook("book-1")
 
@@ -562,6 +563,23 @@ class LissenMediaProviderTest {
       }
 
     @Test
+    fun `opens a sync-only remote session in Downloads mode`() =
+      runBlocking<Unit> {
+        val track = mockk<org.grakovne.lissen.domain.PlaybackTrack>(relaxed = true)
+        every { preferences.isForceCache() } returns true
+        coEvery { mediaChannel.startPlayback(any(), any(), any(), any(), any()) } returns
+          OperationResult.Success(PlaybackSession.remote("session-1", "book-1", listOf(track)))
+
+        val result = provider.startPlayback("book-1", "ep-1", listOf("audio/mp4"), "device-1", forceTranscode = true)
+
+        val session = (result as OperationResult.Success).data
+        assertEquals(PlaybackSessionSource.REMOTE, session.sessionSource)
+        assertEquals("session-1", session.sessionId)
+        assertEquals(emptyList<Any>(), session.tracks)
+        coVerify(exactly = 1) { mediaChannel.startPlayback("book-1", "ep-1", any(), any(), forceTranscode = false) }
+      }
+
+    @Test
     fun `returns remote session on channel success`() =
       runBlocking {
         val session = PlaybackSession.remote("session-1", "book-1")
@@ -599,34 +617,38 @@ class LissenMediaProviderTest {
   @Nested
   inner class SyncProgress {
     @Test
-    fun `returns Success regardless of channel result when force cache enabled`() =
-      runBlocking {
+    fun `syncs to ABS in Downloads mode and reports the channel result`() =
+      runBlocking<Unit> {
         val item = detailedItem("book-1")
         val progress = PlaybackProgress(currentChapterTime = 10.0, currentTotalTime = 100.0)
         every { preferences.isForceCache() } returns true
-        coEvery { mediaChannel.syncProgress(any(), any()) } returns
+        coEvery { mediaChannel.syncProgress("session-1", progress) } returns
           OperationResult.Error(OperationError.NetworkError)
 
         val result = provider.syncProgress("session-1", item, progress)
 
-        assertInstanceOf(OperationResult.Success::class.java, result)
+        assertEquals(OperationError.NetworkError, (result as OperationResult.Error).code)
+        coVerify { localCacheRepository.syncProgress(item, progress) }
+        coVerify(exactly = 1) { mediaChannel.syncProgress("session-1", progress) }
       }
 
     @Test
-    fun `always syncs local cache regardless of force cache flag`() =
-      runBlocking {
+    fun `keeps progress local without contacting ABS while automatically offline`() =
+      runBlocking<Unit> {
         val item = detailedItem("book-1")
         val progress = PlaybackProgress(currentChapterTime = 10.0, currentTotalTime = 100.0)
-        every { preferences.isForceCache() } returns true
+        offline.value = true
 
-        provider.syncProgress("session-1", item, progress)
+        val result = provider.syncProgress("session-1", item, progress)
 
+        assertInstanceOf(OperationResult.Success::class.java, result)
         coVerify { localCacheRepository.syncProgress(item, progress) }
+        coVerify(exactly = 0) { mediaChannel.syncProgress(any(), any()) }
       }
 
     @Test
     fun `uses channel result when force cache disabled`() =
-      runBlocking {
+      runBlocking<Unit> {
         val item = detailedItem("book-1")
         val progress = PlaybackProgress(currentChapterTime = 10.0, currentTotalTime = 100.0)
         every { preferences.isForceCache() } returns false

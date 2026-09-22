@@ -123,7 +123,9 @@ class LissenMediaProvider
 
       localCacheRepository.syncProgress(detailedItem, progress)
 
-      if (useLocalCache()) {
+      // Downloads is a library filter, not an offline switch: progress still reaches ABS whenever
+      // the server is reachable. Only automatic offline mode skips the round-trip.
+      if (networkService.offline.value) {
         return OperationResult.Success(Unit)
       }
 
@@ -410,9 +412,14 @@ class LissenMediaProvider
     ): OperationResult<PlaybackSession> {
       Timber.d("Starting playback: itemId=$itemId, chapterId=$chapterId, mimeTypes=$supportedMimeTypes")
 
-      if (useLocalCache()) {
+      if (networkService.offline.value) {
         return OperationResult.Success(PlaybackSession.local(itemId))
       }
+
+      // In Downloads mode the session exists only to report progress: audio always comes from the
+      // downloaded files, so never ask ABS to transcode and never hand negotiated (possibly HLS)
+      // tracks to the player, which would route a local file through the HLS parser.
+      val downloadsOnly = preferences.isForceCache()
 
       return providePreferredChannel()
         .startPlayback(
@@ -420,11 +427,11 @@ class LissenMediaProvider
           episodeId = chapterId,
           supportedMimeTypes = supportedMimeTypes,
           deviceId = deviceId,
-          forceTranscode = forceTranscode,
+          forceTranscode = forceTranscode && !downloadsOnly,
         ).trackAvailability()
         .foldAsync(
-          onSuccess = {
-            OperationResult.Success(it)
+          onSuccess = { session ->
+            OperationResult.Success(if (downloadsOnly) session.copy(tracks = emptyList()) else session)
           },
           onFailure = {
             OperationResult.Success(PlaybackSession.local(itemId))

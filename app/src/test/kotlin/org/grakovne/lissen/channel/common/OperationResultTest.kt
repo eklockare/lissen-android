@@ -86,7 +86,7 @@ class OperationResultTest {
 
     @Test
     fun `success can chain to error`() =
-      runBlocking {
+      runBlocking<Unit> {
         val result: OperationResult<Int> = OperationResult.Success(1)
         val chained = result.flatMap<String> { OperationResult.Error(OperationError.NetworkError) }
         assertInstanceOf(OperationResult.Error::class.java, chained)
@@ -94,7 +94,7 @@ class OperationResultTest {
 
     @Test
     fun `error short-circuits without calling transform`() =
-      runBlocking {
+      runBlocking<Unit> {
         val result: OperationResult<Int> = OperationResult.Error(OperationError.Unauthorized)
         var called = false
         val chained =
