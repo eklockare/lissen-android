@@ -32,6 +32,7 @@ import org.grakovne.lissen.domain.Library
 import org.grakovne.lissen.domain.LibraryCatalog
 import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.domain.LibraryType
+import org.grakovne.lissen.domain.MediaProgress
 import org.grakovne.lissen.domain.PagedItems
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
@@ -216,6 +217,65 @@ class LissenMediaProviderTest {
         username = "user",
         preferredLibraryId = null,
       )
+  }
+
+  @Nested
+  inner class LatestProgress {
+    private val item =
+      detailedItem(
+        chapters =
+          listOf(
+            PlayingChapter(available = true, duration = 100.0, start = 0.0, end = 100.0, title = "One", id = "c0"),
+            PlayingChapter(available = true, duration = 100.0, start = 100.0, end = 200.0, title = "Two", id = "c1"),
+          ),
+      )
+
+    @Test
+    fun `a fresher cached progress replaces the stored one`() =
+      runBlocking {
+        val stored = item.copy(progress = MediaProgress(currentTime = 30.0, isFinished = false, lastUpdate = 1_000L))
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns
+          MediaProgress(currentTime = 150.0, isFinished = false, lastUpdate = 2_000L)
+
+        val result = provider.withLatestProgress(stored)
+
+        assertEquals(150.0, result.progress?.currentTime)
+      }
+
+    @Test
+    fun `an older cached progress is ignored`() =
+      runBlocking {
+        val stored = item.copy(progress = MediaProgress(currentTime = 30.0, isFinished = false, lastUpdate = 2_000L))
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns
+          MediaProgress(currentTime = 150.0, isFinished = false, lastUpdate = 1_000L)
+
+        val result = provider.withLatestProgress(stored)
+
+        assertEquals(30.0, result.progress?.currentTime)
+      }
+
+    @Test
+    fun `without a cached progress the stored one stays`() =
+      runBlocking {
+        val stored = item.copy(progress = MediaProgress(currentTime = 30.0, isFinished = false, lastUpdate = 1_000L))
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns null
+
+        val result = provider.withLatestProgress(stored)
+
+        assertEquals(30.0, result.progress?.currentTime)
+      }
+
+    @Test
+    fun `a cached progress at the very end is trimmed like a fetched one`() =
+      runBlocking {
+        val stored = item.copy(progress = MediaProgress(currentTime = 30.0, isFinished = false, lastUpdate = 1_000L))
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns
+          MediaProgress(currentTime = 200.0, isFinished = true, lastUpdate = 2_000L)
+
+        val result = provider.withLatestProgress(stored)
+
+        assertEquals(null, result.progress)
+      }
   }
 
   @Nested

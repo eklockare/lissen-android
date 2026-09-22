@@ -502,6 +502,13 @@ class LissenMediaProvider
       catalogRepository.clear()
     }
 
+    /**
+     * The stored playing item carries the progress of the moment it was stored, while the local
+     * cache has every sync tick since. Playback resuming from the stored item, say when the server
+     * cannot be reached in time, starts from the fresher of the two (upstream #532).
+     */
+    suspend fun withLatestProgress(item: DetailedItem): DetailedItem = trimProgress(syncFromLocalProgress(item))
+
     suspend fun authorize(
       host: String,
       username: String,

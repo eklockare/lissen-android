@@ -25,6 +25,7 @@ upstreamability.
 | Through `5c9da074` (2026-07-04) | Reviewed | Baseline consolidated before the completed fork roadmap. |
 | `5c9da074..3f3295c4` (30 commits, through 2026-07-11) | Reviewed | Completed 2026-07-12; marker advanced after verification. |
 | `3f3295c4..9b1e5ee9` (144 commits, 129 non-merge, through 2026-09-21) | Reviewed | Completed 2026-09-21 on `upstream-sync-2026-09`; 8 commits ported. A full merge was trialled and rejected (see below). |
+| `9b1e5ee9..fd5c0417` (partial, 2026-09-22) | Partially reviewed | Pulled the Android Auto resumption fixes for upstream #532 only. The rest of the range, notably `7431ad5d` offline listening logging, is unreviewed; the marker stays at `9b1e5ee9`. |
 
 ## Review: `5c9da074..3f3295c4`
 
@@ -124,6 +125,23 @@ upstreamability.
 - Marker advanced: yes, to `9b1e5ee9` (local tag; push with `git push -f origin upstream-reviewed`).
 - Fetch note: the `upstream` SSH remote failed this session; the range was fetched over
   HTTPS (`git fetch https://github.com/GrakovNe/lissen-android.git main`).
+
+## Review: `9b1e5ee9..fd5c0417` (partial)
+
+- Reviewed: 2026-09-22
+- Trigger: upstream issue #532, "Android Auto playback resumes from wrong position", which lands
+  on the resumption path ported in `fb51a6d7`.
+
+| Upstream | Local | Notes |
+|---|---|---|
+| `9a449ad4` resume from the latest local progress | ported | The stored playing item keeps the progress of the moment it was stored; when the server refresh times out, resumption now takes the fresher of the stored item and the local cache. |
+| `fd5c0417` share the playback preparation tail (#533) | partially ported | Only the failure-tolerant wrapper applies: the fork has no chapter-ordering/availability layer, so there is no shared preparation tail to extract. |
+
+- Not reviewed in this range: `7431ad5d` (offline listening logging and server syncing, 49 files)
+  overlaps WP-17 and the ported wall-clock listened time and needs its own pass; plus Weblate and
+  version-bump commits.
+- Verification: unit tests, `MediaLibrarySessionCallbackTest` (18/18) on `lissen_api34`.
+- Marker advanced: no. Upstream #532 is still open pending reporter confirmation.
 
 ## Review entry template
 
