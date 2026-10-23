@@ -68,6 +68,16 @@ ksp {
   arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Which CPU ABIs to include in the app. Defaults to arm64-v8a only (smaller APK).
+// To build for all architectures: ./gradlew assembleRelease -PtargetAbis=arm64-v8a,armeabi-v7a,x86,x86_64
+val buildAbis =
+  (project.findProperty("targetAbis") as? String)
+    ?.takeIf { it.isNotBlank() }
+    ?.split(",")
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?: listOf("arm64-v8a")
+
 android {
   namespace = "org.grakovne.lissen"
   compileSdk = 37
@@ -85,11 +95,15 @@ android {
   }
   
   defaultConfig {
-    applicationId = "org.grakovne.lissen"
+    applicationId = "org.grakovne.lissen.skip"
     minSdk = 28
     targetSdk = 37
     versionCode = 11216
     versionName = "1.12.16-release"
+
+    ndk {
+      abiFilters += buildAbis
+    }
     
     testInstrumentationRunner = "org.grakovne.lissen.HiltTestRunner"
     
@@ -108,11 +122,24 @@ android {
   }
   
   
+  signingConfigs {
+    // Fork-owned stable key: every build (debug + release) shares one signature so
+    // sideloaded updates install over the previous build without an uninstall.
+    create("stable") {
+      storeFile = file("keystore/lissen-debug.p12")
+      storePassword = "lissen12345"
+      keyAlias = "lissen"
+      keyPassword = "lissen12345"
+      storeType = "PKCS12"
+      enableV1Signing = true
+      enableV2Signing = true
+    }
+  }
+
   buildTypes {
     release {
-      if (project.hasProperty("RELEASE_STORE_FILE")) {
-        signingConfig = signingConfigs.getByName("release")
-      }
+      signingConfig = signingConfigs.getByName("stable")
+      applicationIdSuffix = ".v2"
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(
@@ -127,7 +154,10 @@ android {
       matchingFallbacks.add("release")
     }
     debug {
-      applicationIdSuffix = ".debug"
+      signingConfig = signingConfigs.getByName("stable")
+      // Distinct from release (.v2) so an instrumented debug build can never be
+      // installed over the release by mistake.
+      applicationIdSuffix = ".v2.debug"
       versionNameSuffix = " (DEBUG)"
       matchingFallbacks.add("release")
       isDebuggable = true

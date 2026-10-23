@@ -30,6 +30,10 @@
         <item quantity="other">%d 分钟</item>
     </plurals>
     <string name="chapter_search_hint">按章节搜索</string>
+    <string name="chapter_list_sort_ascending">排序：正序</string>
+    <string name="chapter_list_sort_descending">排序：倒序</string>
+    <string name="chapter_list_locate_current">定位到当前章节</string>
+    <string name="chapter_list_search_hint">搜索章节（序号或名称）</string>
     <string name="downloads_menu_download_podcast">下载播客</string>
     <string name="the_offline_podcasts_is_empty">无保存播客</string>
     <string name="player_screen_downloads_navigation">下载</string>
