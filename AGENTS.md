@@ -5,7 +5,7 @@
 ## 1. Identity & Upstream Lineage
 - **Fork:** `palakpsheth/lissen-android-smart` — MIT fork of `GrakovNe/lissen-android` (`1.13.11-release`, Kotlin `2.5.0`, AGP `9.5.3`, Media3 `1.11.1`, Hilt `2.61`, Compose BOM `2026.12.00`, Room `2.8.5`, Moshi `1.15.2`).
 - **Packaging:** `applicationId = "com.triplicatebio.lissen"` (`minifiedTest` -> `com.triplicatebio.lissen.minified`), `app_name = "Lissen Smart"`, OAuth scheme `lissensmart://oauth`, monotonic `versionCode = upstreamVersionCode * 100 + forkPatch`.
-- **Rebase Discipline:** Keep fork additions isolated in modular files (`playback/smart/`, dedicated Compose sheets) so `git rebase` onto upstream `GrakovNe/lissen-android` stays conflict-free.
+- **Upstream Sync Discipline:** `origin` = fork, `upstream` = `GrakovNe/lissen-android`. Keep fork additions isolated in modular files (`playback/smart/`, dedicated Compose sheets) so syncs stay conflict-free. `main` is protected (no force-push): sync it via a PR from a branch containing `upstream/main`, merged with a merge commit (never squash) so upstream commits become ancestors of fork main. Rebase only short-lived feature branches meant for upstream. Tag the pre-sync state (`backup/pre-sync-<date>`), verify rebases with `git range-diff`, and run `scripts/pr_check.sh` after every sync.
 
 ## 2. Behavioral Discipline (Karpathy + Cherny Rules)
 1. **Think Before Coding:** Never guess ambiguous playback, sensor, sync, or Media3 behavior. Read callers first, state assumptions and tradeoffs up front, and enter Plan Mode before multi-file changes.
@@ -62,7 +62,7 @@
 - ❌ **Never leak PII or cloud-backup local telemetry:** Never log GPS lat/lon/altitude, Wi-Fi SSID/BSSID/IP, Bluetooth MAC/names, or ABS tokens in telemetry (use scalar `speedKmh`, anonymized enums, and salted 8-byte SHA-256 `bookFingerprint`); never transmit telemetry off-device automatically.
 - ❌ **Never commit secrets or build scratch:** Block `*.jks`, `*.keystore`, `*.aab`, `*.apk`, `*.pepk`, `keystore.env`, `keystore.properties`, `local.properties`, `.gradle-wt/`, `.gradle-user-home/`, and `.superpowers/`.
 - ❌ **Never weaken tests or `@Suppress` lint/compiler warnings** without explicit justification.
-- ❌ **Never push directly to `main` or add `Co-Authored-By` trailers:** Every change lands via a feature branch PR following `.agents/skills/lissen-smart-pr/SKILL.md` (`bash scripts/pr_check.sh`, `.githooks/pre-push`, `.github/pull_request_template.md`, `/adversarial-review` + `/ponytail-review`, Copilot review thread resolution, explicit squash-merge).
+- ❌ **Never push directly to `main` or add `Co-Authored-By` trailers:** Every change lands via a feature branch PR following `.agents/skills/lissen-smart-pr/SKILL.md` (`bash scripts/pr_check.sh`, `.githooks/pre-push`, `.github/pull_request_template.md`, `/adversarial-review` + `/ponytail-review`, Copilot review thread resolution, explicit squash-merge; upstream-sync PRs per §1 merge with a merge commit instead).
 - ❌ **Never change OAuth schemes** without syncing Audiobookshelf `authOpenIDMobileRedirectURIs` (`lissensmart://oauth`).
 
 ## 7. Deep Docs & Self-Updating Rule
