@@ -1,7 +1,6 @@
 name: App Building
 
 env:
-  # The name of the main module repository
   main_project_module: app
 
 on:
@@ -9,8 +8,10 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
-
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: app-build-${{ github.ref }}
@@ -18,36 +19,79 @@ concurrency:
 
 jobs:
   build:
-    runs-on: self-hosted
-    #runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
 
-      # Set Current Date As Env Variable
-      - name: Set current date as env variable
-        run: echo "date_today=$(date +'%Y-%m-%d')" >> $GITHUB_ENV
+      - name: Verify forbidden tracked files and secret scan
+        run: |
+          FORBIDDEN=$(git ls-files | grep -E '\.(jks|keystore|aab|apk|pepk)$|keystore\.env|keystore\.properties|(^|/)local\.properties$|\.gradle-user-home/|^\.gradle-wt/|^\.superpowers/' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "FAIL: Forbidden secret or local build artifact tracked in git:" >&2
+            echo "$FORBIDDEN" >&2
+            exit 1
+          fi
+          GITLEAKS_VERSION="8.30.1"
+          GITLEAKS_TAR="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${GITLEAKS_TAR}" -o "$RUNNER_TEMP/${GITLEAKS_TAR}"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o "$RUNNER_TEMP/checksums.txt"
+          (cd "$RUNNER_TEMP" && grep -E "[[:space:]]${GITLEAKS_TAR}$" checksums.txt | sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/${GITLEAKS_TAR}" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" detect --source . --no-git --config .gitleaks.toml --no-banner
 
-      # Set Repository Name As Env Variable
-      - name: Set repository name as env variable
-        run: echo "repository_name=$(echo '${{ github.repository }}' | awk -F '/' '{print $2}')" >> $GITHUB_ENV
-
-      - name: Set Up JDK
+      - name: Set Up Azul Zulu JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: '25'
 
-      # The runner is persistent and keeps its own Gradle home; saving it to the
-      # GitHub cache only costs an upload (16 minutes on a push to main).
+      - name: Install Android SDK 37.0 / 37.1 and Build-Tools 37.0.0
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKM" ]; then
+            SDKM="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          set +o pipefail
+          yes | "$SDKM" --sdk_root="$SDK" --licenses >/dev/null 2>&1
+          yes | "$SDKM" --sdk_root="$SDK" "cmdline-tools;latest"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses >/dev/null 2>&1
+          yes | "$SDKM" --sdk_root="$SDK" "platform-tools" "build-tools;37.0.0" "platforms;android-37.0" "platforms;android-37.1"
+          set -o pipefail
+          test -d "$SDK/platforms/android-37.0"
+          test -d "$SDK/platforms/android-37.1"
+          test -d "$SDK/build-tools/37.0.0"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-disabled: true
 
       - name: Change wrapper permissions
         run: chmod +x ./gradlew
 
-      # Run Build Project
-      - name: Build gradle project
-        run: ./gradlew build -Proom.schemaLocation=$GITHUB_WORKSPACE/app/schemas
+      - name: Run Kotlin lint, JUnit 5 tests, androidTest compile, and R8 minified builds
+        run: >
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
+          lintKotlin :app:testDebugUnitTest :app:assembleDebugAndroidTest
+          :app:assembleMinified :minifiedTest:assembleMinified
+          -Proom.schemaLocation=$GITHUB_WORKSPACE/app/schemas
+
+      - name: Verify fork attribution, FGS, and privacy invariants
+        run: |
+          grep -q 'android:foregroundServiceType="mediaPlayback"' app/src/main/AndroidManifest.xml
+          if grep -qE 'FOREGROUND_SERVICE_LOCATION|RECORD_AUDIO|foregroundServiceType=".*location' app/src/main/AndroidManifest.xml; then
+            echo "FAIL: Forbidden FGS location or RECORD_AUDIO permission/service type found in AndroidManifest.xml" >&2
+            exit 1
+          fi
+          grep -Fq 'buildConfigField("String", "ACRA_URI", "\"\"")' app/build.gradle.kts
+          if grep -q 'acrarium\.grakovne\.org' app/src/main/kotlin/org/grakovne/lissen/LissenApplication.kt; then
+            echo "FAIL: Upstream ACRA URI still present in LissenApplication.kt" >&2
+            exit 1
+          fi
+          grep -q 'Fork of GrakovNe/lissen-android' app/src/main/res/values/strings.xml
+          grep -q 'GrakovNe/lissen-android' README.md
+          grep -q 'smart_sleep_telemetry' app/src/main/res/xml/backup_rules.xml
+          grep -q 'smart_sleep_telemetry' app/src/main/res/xml/data_extraction_rules.xml
