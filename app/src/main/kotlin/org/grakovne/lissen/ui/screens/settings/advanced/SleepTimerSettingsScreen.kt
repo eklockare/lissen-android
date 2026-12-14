@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,11 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
 import org.grakovne.lissen.R
 import org.grakovne.lissen.domain.AmbientSoundMode
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.SleepTimerSettings
-import org.grakovne.lissen.domain.SmartSleepLearnedState
 import org.grakovne.lissen.domain.SmartTimerOption
 import org.grakovne.lissen.playback.smart.SpeedUnitFormatter
 import org.grakovne.lissen.ui.screens.settings.composable.DefaultTimerSettingsComposable
@@ -40,6 +44,7 @@ import org.grakovne.lissen.ui.screens.settings.composable.SmartSleepTravelContex
 import org.grakovne.lissen.ui.screens.settings.composable.SmartSleepTuningBottomSheet
 import org.grakovne.lissen.ui.screens.settings.composable.formatMegabytes
 import org.grakovne.lissen.ui.screens.settings.composable.formatMinuteOfDay
+import org.grakovne.lissen.ui.screens.settings.composable.multiplierSummary
 import org.grakovne.lissen.viewmodel.LibrarySettingsViewModel
 import org.grakovne.lissen.viewmodel.PlaybackSettingsViewModel
 import java.util.Locale
@@ -117,12 +122,21 @@ internal fun SleepTimerSettingsScreenContent(
       )
     }
 
-  val learnedMultipliersCount = countLearnedMultipliers(learned)
+  val multipliersSummary = remember(settings, learned) { multiplierSummary(settings, learned) }
   val multipliersDescription =
-    if (learnedMultipliersCount > 0) {
-      stringResource(R.string.smart_sleep_multipliers_summary, learnedMultipliersCount)
+    if (multipliersSummary.learned > 0) {
+      stringResource(
+        R.string.smart_sleep_multipliers_summary,
+        multipliersSummary.learning,
+        multipliersSummary.total,
+        multipliersSummary.learned,
+      )
     } else {
-      stringResource(R.string.smart_sleep_multipliers_summary_default)
+      stringResource(
+        R.string.smart_sleep_multipliers_summary_default,
+        multipliersSummary.learning,
+        multipliersSummary.total,
+      )
     }
 
   val ambientDescription =
@@ -298,9 +312,23 @@ internal fun SleepTimerSettingsScreenContent(
     }
 
     SmartSleepSettingsSheet.MULTIPLIERS -> {
+      val liveSignals by viewModel.liveSignals.collectAsState()
+      val lifecycle = LocalLifecycleOwner.current.lifecycle
+      LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+          viewModel.startLiveSignals()
+          try {
+            awaitCancellation()
+          } finally {
+            viewModel.stopLiveSignals()
+          }
+        }
+      }
       SmartSleepSignalMultipliersBottomSheet(
         settings = settings,
         learned = learned,
+        liveSignals = liveSignals,
+        onSetThresholdEnabled = viewModel::setThresholdEnabled,
         onUpdateFloat = viewModel::updateLearnableFloat,
         onSetThresholdsLearnEnabled = viewModel::setThresholdsLearnEnabled,
         onResetThreshold = viewModel::resetLearnedThreshold,
@@ -356,24 +384,6 @@ internal fun SleepTimerSettingsScreenContent(
     null -> {}
   }
 }
-
-private fun countLearnedMultipliers(learned: SmartSleepLearnedState): Int =
-  listOf(
-    learned.darkLuxBoost,
-    learned.brightLuxSlowdown,
-    learned.circadianNightBoost,
-    learned.daytimeSlowdown,
-    learned.chargingBoost,
-    learned.dndBoost,
-    learned.nextAlarmBoost,
-    learned.faceDownBoost,
-    learned.quietDimBoost,
-    learned.lockDurationBoost,
-    learned.wifiFlightBoost,
-    learned.cellularSlowdown,
-    learned.bluetoothAudioBoost,
-    learned.speakerLoudSlowdown,
-  ).count { it != null }
 
 private const val BYTES_PER_MB = 1024L * 1024L
 private val fadeTimePresets = listOf(10, 15, 30, 60)

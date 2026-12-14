@@ -8,7 +8,6 @@ import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.grakovne.lissen.R
 import org.grakovne.lissen.common.shareFile
+import org.grakovne.lissen.common.withHaptic
 import org.grakovne.lissen.domain.AmbientSoundMode
 import org.grakovne.lissen.domain.LearnableFloat
 import org.grakovne.lissen.domain.LearnableInt
@@ -72,6 +76,7 @@ import org.grakovne.lissen.domain.SleepTimerSettings
 import org.grakovne.lissen.domain.SmartSleepLearnedState
 import org.grakovne.lissen.domain.SmartSleepThresholdKey
 import org.grakovne.lissen.domain.TelemetryStorageStats
+import org.grakovne.lissen.playback.smart.SmartSleepSignalSnapshot
 import org.grakovne.lissen.playback.smart.SpeedUnit
 import org.grakovne.lissen.playback.smart.SpeedUnitFormatter
 import org.grakovne.lissen.ui.components.LissenModalBottomSheet
@@ -157,6 +162,9 @@ fun LearnableThresholdControlComposable(
   learnEnabled: Boolean,
   manualFormatted: String,
   learnedFormatted: String?,
+  signalEnabled: Boolean? = null,
+  onSignalEnabledChange: ((Boolean) -> Unit)? = null,
+  liveReading: LiveSignalReading? = null,
   formatStep: (Int) -> String,
   formatTick: (Int) -> Any = formatStep,
   labeledIndexes: List<Int> = emptyList(),
@@ -187,6 +195,9 @@ fun LearnableThresholdControlComposable(
         learnEnabled = learnEnabled,
         manualFormatted = manualFormatted,
         learnedFormatted = learnedFormatted,
+        signalEnabled = signalEnabled,
+        onSignalEnabledChange = onSignalEnabledChange,
+        liveReading = liveReading,
         onLearnEnabledChange = onLearnEnabledChange,
         onResetLearned = onResetLearned,
       )
@@ -309,9 +320,16 @@ private fun LearnableControlHeader(
   learnedFormatted: String?,
   onLearnEnabledChange: (Boolean) -> Unit,
   onResetLearned: () -> Unit,
+  signalEnabled: Boolean? = null,
+  onSignalEnabledChange: ((Boolean) -> Unit)? = null,
+  liveReading: LiveSignalReading? = null,
 ) {
   val statusText =
     when {
+      signalEnabled == false -> {
+        stringResource(R.string.smart_sleep_signal_off_status, manualFormatted)
+      }
+
       learnedFormatted != null && learnEnabled -> {
         stringResource(R.string.smart_sleep_learned_status, learnedFormatted, manualFormatted)
       }
@@ -344,6 +362,19 @@ private fun LearnableControlHeader(
         style = typography.bodySmall,
         color = colorScheme.onSurfaceVariant,
       )
+      if (liveReading != null) {
+        Text(
+          text =
+            stringResource(
+              R.string.smart_sleep_live_prefix,
+              liveReading.labelRes?.let { stringResource(it) }
+                ?: liveReading.value
+                ?: stringResource(R.string.smart_sleep_live_unavailable),
+            ),
+          style = typography.bodySmall,
+          color = colorScheme.onSurfaceVariant,
+        )
+      }
     }
 
     if (learnedFormatted != null) {
@@ -356,17 +387,53 @@ private fun LearnableControlHeader(
       }
     }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(
-        text = stringResource(R.string.smart_sleep_learn_toggle_label),
-        style = typography.labelSmall,
-        color = colorScheme.onSurfaceVariant,
-      )
-      LissenToggle(
-        checked = learnEnabled,
-        onCheckedChange = onLearnEnabledChange,
+    if (signalEnabled != null && onSignalEnabledChange != null) {
+      LearnableToggle(
+        label = stringResource(R.string.smart_sleep_signal_toggle_label),
+        checked = signalEnabled,
+        onCheckedChange = onSignalEnabledChange,
       )
     }
+
+    LearnableToggle(
+      label = stringResource(R.string.smart_sleep_learn_toggle_label),
+      checked = learnEnabled,
+      enabled = signalEnabled != false,
+      onCheckedChange = onLearnEnabledChange,
+    )
+  }
+}
+
+@Composable
+private fun LearnableToggle(
+  label: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  enabled: Boolean = true,
+) {
+  val view = LocalView.current
+
+  Column(
+    modifier =
+      Modifier
+        .minimumInteractiveComponentSize()
+        .toggleable(
+          value = checked,
+          enabled = enabled,
+          role = Role.Switch,
+          onValueChange = { withHaptic(view) { onCheckedChange(it) } },
+        ),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      text = label,
+      style = typography.labelSmall,
+      color = colorScheme.onSurfaceVariant,
+    )
+    LissenToggle(
+      checked = checked,
+      enabled = enabled,
+    )
   }
 }
 
@@ -740,6 +807,8 @@ fun SmartSleepSignalMultipliersBottomSheet(
   onResetThreshold: (SmartSleepThresholdKey) -> Unit,
   onResetThresholds: (Set<SmartSleepThresholdKey>) -> Unit,
   onDismissRequest: () -> Unit,
+  liveSignals: SmartSleepSignalSnapshot? = null,
+  onSetThresholdEnabled: (SmartSleepThresholdKey, Boolean) -> Unit = { _, _ -> },
 ) {
   LissenModalBottomSheet(
     containerColor = colorScheme.background,
@@ -765,7 +834,9 @@ fun SmartSleepSignalMultipliersBottomSheet(
           descriptor = descriptor,
           settings = settings,
           learned = learned,
+          liveReading = liveSignals?.let { liveSignalReading(descriptor.key, it) },
           onUpdateFloat = onUpdateFloat,
+          onSetThresholdEnabled = onSetThresholdEnabled,
           onResetThreshold = onResetThreshold,
         )
       }
@@ -1454,6 +1525,9 @@ private fun FloatKnobCard(
   formatTick: (Float) -> String,
   onUpdateFloat: (SmartSleepThresholdKey, Float?, Boolean?) -> Unit,
   onResetThreshold: (SmartSleepThresholdKey) -> Unit,
+  signalEnabled: Boolean? = null,
+  onSignalEnabledChange: ((Boolean) -> Unit)? = null,
+  liveReading: LiveSignalReading? = null,
 ) {
   val minStep = (min / step).roundToInt()
   val maxStep = (max / step).roundToInt()
@@ -1467,6 +1541,9 @@ private fun FloatKnobCard(
     learnEnabled = param.learnEnabled,
     manualFormatted = formatValue(param.manualValue),
     learnedFormatted = learnedValue?.let(formatValue),
+    signalEnabled = signalEnabled,
+    onSignalEnabledChange = onSignalEnabledChange,
+    liveReading = liveReading,
     formatStep = { formatValue((it * step).coerceIn(min, max)) },
     formatTick = { formatTick((it * step).coerceIn(min, max)) },
     onManualStepChange = { onUpdateFloat(key, (it * step).coerceIn(min, max), null) },
@@ -1480,7 +1557,9 @@ private fun MultiplierCard(
   descriptor: MultiplierDescriptor,
   settings: SleepTimerSettings,
   learned: SmartSleepLearnedState,
+  liveReading: LiveSignalReading?,
   onUpdateFloat: (SmartSleepThresholdKey, Float?, Boolean?) -> Unit,
+  onSetThresholdEnabled: (SmartSleepThresholdKey, Boolean) -> Unit,
   onResetThreshold: (SmartSleepThresholdKey) -> Unit,
 ) {
   FloatKnobCard(
@@ -1495,16 +1574,11 @@ private fun MultiplierCard(
     formatTick = { String.format(Locale.US, "%.2f", it) },
     onUpdateFloat = onUpdateFloat,
     onResetThreshold = onResetThreshold,
+    signalEnabled = descriptor.param(settings).enabled,
+    onSignalEnabledChange = { onSetThresholdEnabled(descriptor.key, it) },
+    liveReading = liveReading,
   )
 }
-
-private data class MultiplierDescriptor(
-  @param:StringRes val labelRes: Int,
-  val key: SmartSleepThresholdKey,
-  val isBoost: Boolean,
-  val param: (SleepTimerSettings) -> LearnableFloat,
-  val learned: (SmartSleepLearnedState) -> Float?,
-)
 
 private val TUNING_THRESHOLD_KEYS: Set<SmartSleepThresholdKey> =
   setOf(
@@ -1525,111 +1599,6 @@ private val TUNING_THRESHOLD_KEYS: Set<SmartSleepThresholdKey> =
     SmartSleepThresholdKey.ALARM_PROXIMITY_MAX_HOURS,
     SmartSleepThresholdKey.LOCK_DURATION_RAMP_MINUTES,
   )
-
-private val MULTIPLIER_DESCRIPTORS: List<MultiplierDescriptor> =
-  listOf(
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_dark_lux_boost,
-      key = SmartSleepThresholdKey.DARK_LUX_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::darkLuxBoost,
-      learned = SmartSleepLearnedState::darkLuxBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_bright_lux_slowdown,
-      key = SmartSleepThresholdKey.BRIGHT_LUX_SLOWDOWN,
-      isBoost = false,
-      param = SleepTimerSettings::brightLuxSlowdown,
-      learned = SmartSleepLearnedState::brightLuxSlowdown,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_circadian_night_boost,
-      key = SmartSleepThresholdKey.CIRCADIAN_NIGHT_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::circadianNightBoost,
-      learned = SmartSleepLearnedState::circadianNightBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_daytime_slowdown,
-      key = SmartSleepThresholdKey.DAYTIME_SLOWDOWN,
-      isBoost = false,
-      param = SleepTimerSettings::daytimeSlowdown,
-      learned = SmartSleepLearnedState::daytimeSlowdown,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_charging_boost,
-      key = SmartSleepThresholdKey.CHARGING_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::chargingBoost,
-      learned = SmartSleepLearnedState::chargingBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_dnd_boost,
-      key = SmartSleepThresholdKey.DND_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::dndBoost,
-      learned = SmartSleepLearnedState::dndBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_next_alarm_boost,
-      key = SmartSleepThresholdKey.NEXT_ALARM_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::nextAlarmBoost,
-      learned = SmartSleepLearnedState::nextAlarmBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_face_down_boost,
-      key = SmartSleepThresholdKey.FACE_DOWN_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::faceDownBoost,
-      learned = SmartSleepLearnedState::faceDownBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_quiet_dim_boost,
-      key = SmartSleepThresholdKey.QUIET_DIM_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::quietDimBoost,
-      learned = SmartSleepLearnedState::quietDimBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_lock_duration_boost,
-      key = SmartSleepThresholdKey.LOCK_DURATION_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::lockDurationBoost,
-      learned = SmartSleepLearnedState::lockDurationBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_wifi_flight_boost,
-      key = SmartSleepThresholdKey.WIFI_FLIGHT_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::wifiFlightBoost,
-      learned = SmartSleepLearnedState::wifiFlightBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_cellular_slowdown,
-      key = SmartSleepThresholdKey.CELLULAR_SLOWDOWN,
-      isBoost = false,
-      param = SleepTimerSettings::cellularSlowdown,
-      learned = SmartSleepLearnedState::cellularSlowdown,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_bluetooth_audio_boost,
-      key = SmartSleepThresholdKey.BLUETOOTH_AUDIO_BOOST,
-      isBoost = true,
-      param = SleepTimerSettings::bluetoothAudioBoost,
-      learned = SmartSleepLearnedState::bluetoothAudioBoost,
-    ),
-    MultiplierDescriptor(
-      labelRes = R.string.smart_sleep_knob_speaker_loud_slowdown,
-      key = SmartSleepThresholdKey.SPEAKER_LOUD_SLOWDOWN,
-      isBoost = false,
-      param = SleepTimerSettings::speakerLoudSlowdown,
-      learned = SmartSleepLearnedState::speakerLoudSlowdown,
-    ),
-  )
-
-private val MULTIPLIER_THRESHOLD_KEYS: Set<SmartSleepThresholdKey> =
-  MULTIPLIER_DESCRIPTORS.map { it.key }.toSet()
 
 internal fun formatMinuteOfDay(
   minuteOfDay: Int,
