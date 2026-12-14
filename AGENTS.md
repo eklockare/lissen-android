@@ -6,7 +6,7 @@
 - **Fork:** `palakpsheth/lissen-android-smart` — MIT fork of `GrakovNe/lissen-android` (`1.13.11-release`, Kotlin `2.5.0`, AGP `9.5.3`, Media3 `1.11.1`, Hilt `2.61`, Compose BOM `2026.12.00`, Room `2.8.5`, Moshi `1.15.2`).
 - **Packaging:** `applicationId = "com.triplicatebio.lissen"` (`minifiedTest` -> `com.triplicatebio.lissen.minified`), `app_name = "Lissen Smart"`, OAuth scheme `lissensmart://oauth`, monotonic `versionCode = upstreamVersionCode * 100 + forkPatch`.
 - **Upstream Sync Discipline:** `origin` = fork, `upstream` = `GrakovNe/lissen-android`. Keep fork additions isolated in modular files (`playback/smart/`, dedicated Compose sheets) so syncs stay conflict-free. `main` is protected (no force-push): sync it via a PR from a branch containing `upstream/main`, merged with a merge commit (never squash) so upstream commits become ancestors of fork main. Rebase only short-lived feature branches meant for upstream. Tag the pre-sync state (`backup/pre-sync-<date>`), verify rebases with `git range-diff`, and run `scripts/pr_check.sh` after every sync.
-- **Upstream Sync Log:** Last sync: `upstream/main` `1764377c` on 2026-12-13 (1x1 cover widget, upstream #608).
+- **Upstream Sync Log:** Last sync: `upstream/main` `4615f84c` on 2026-12-13 (version bump 1.13.12; fork `1.13.12-smart.1`).
 
 ## 2. Behavioral Discipline (Karpathy + Cherny Rules)
 1. **Think Before Coding:** Never guess ambiguous playback, sensor, sync, or Media3 behavior. Read callers first, state assumptions and tradeoffs up front, and enter Plan Mode before multi-file changes.
