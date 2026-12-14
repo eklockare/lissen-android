@@ -1,0 +1,114 @@
+name: Instrumented Smoke
+
+# Single-emulator smoke of the live UX/UI & R8 E2E gate on every PR, sharded
+# one runner per logical group. The full fleet suite stays in
+# instrumented_tests.yml on the self-hosted runner.
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instrumented-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator-smoke:
+    strategy:
+      # A failing shard must not cancel the others: their timings are what the
+      # shard plan is rebalanced from.
+      fail-fast: false
+      matrix:
+        include:
+          # Shard plan: grouped by functional area and balanced by measured
+          # wall time. Rebalance by moving classes between shards (via
+          # COMPOSE_CLASSES / MINIFIED_* overrides below) or splitting a shard
+          # into another matrix entry, then update min_tests and the timing
+          # comment. min_tests is a floor (sum of static @Test counts), never
+          # the exact observed count.
+          - shard: compose-ui
+            ui_shard: compose
+            # 105 tests: Compose UI/visual, combinatorial, live learning, old
+            # settings & playback androidTest.
+            min_tests: "105"
+          - shard: r8-settings
+            ui_shard: e2e-settings
+            # 20 tests: R8 settings & smart-sleep E2E. All 8 R8 audit
+            # screenshots (e2e_01..08) are captured by this shard.
+            min_tests: "20"
+            min_pngs: "8"
+          - shard: r8-core
+            ui_shard: e2e-core
+            # 26 tests: R8 login, library & playback E2E. Produces no
+            # screenshots; the test-count assertion is the gate.
+            min_tests: "26"
+            min_pngs: "0"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Standard hosted runners ship ~14 GB free SSD. The emulator, system
+      # image, AVD and Gradle output together can fill that, so drop the
+      # largest preinstalled toolchains this build never uses.
+      - name: Free disk space
+        run: |
+          df -h /
+          for dir in /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk; do
+            if [ -d "$dir" ]; then sudo rm -rf "$dir"; fi
+          done
+          df -h /
+
+      # KVM is present on GitHub-hosted Ubuntu runners but not writable by the
+      # runner user until the udev rule is installed.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup Android toolchain
+        uses: ./.github/actions/setup-android
+
+      - name: Ensure emulator packages
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$SDKM" --sdk_root="$SDK" "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+
+      # Each shard builds only the APKs it exercises.
+      - name: Build test APKs
+        run: |
+          case "${{ matrix.ui_shard }}" in
+            compose) TARGETS=":app:assembleDebug :app:assembleDebugAndroidTest" ;;
+            *) TARGETS=":app:assembleMinified :minifiedTest:assembleMinified" ;;
+          esac
+          ./gradlew $TARGETS -Proom.schemaLocation=$GITHUB_WORKSPACE/app/schemas
+
+      # The daemons would otherwise sit on their heap through the emulator phase.
+      - name: Stop Gradle daemons
+        run: ./gradlew --stop
+
+      - name: Run emulator shard
+        env:
+          UI_SHARD: ${{ matrix.ui_shard }}
+          UI_MIN_TESTS: ${{ matrix.min_tests }}
+          UI_MIN_PNGS: ${{ matrix.min_pngs }}
+          # Hosted runners have 4 vCPUs: allow slower boot and instrumentation.
+          BOOT_TIMEOUT: "600"
+          TEST_TIMEOUT: "1800"
+        run: ./scripts/ui_emulator_check.sh --skip-build
+
+      - name: Upload UI audit results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: instrumented-smoke-${{ matrix.shard }}
+          path: build/ui-audit/
