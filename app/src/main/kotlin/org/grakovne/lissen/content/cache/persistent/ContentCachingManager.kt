@@ -95,6 +95,11 @@ class ContentCachingManager
             mediaItem.chapters.filter { it.id in existingChapterIds },
           ).mapTo(mutableSetOf()) { it.id }
 
+        // resumed files are progress too: a later failure must not delete what a previous run kept
+        requestedFiles
+          .filter { properties.provideMediaCachePatch(mediaItem.id, it.id).exists() }
+          .mapTo(protectedFileIds) { it.id }
+
         deleteChapterFiles(mediaItem, cachingChapters, protectedFileIds)
         emit(CacheState(CacheStatus.Error))
       }
@@ -196,11 +201,14 @@ class ContentCachingManager
               return@withContext CacheState(CacheStatus.Error)
             }
 
-        val totalFileSize = files.mapNotNull { it.size }.sum()
+        val pendingFiles = files.filterNot { properties.provideMediaCachePatch(bookId, it.id).exists() }
+        if (pendingFiles.isEmpty()) return@withContext CacheState(CacheStatus.Completed)
+
+        val totalFileSize = pendingFiles.mapNotNull { it.size }.sum()
         val reportingSizeThreshold = totalFileSize / 100.0
         var fetchedFileSize = 0.0
 
-        files.forEach { file ->
+        pendingFiles.forEach { file ->
           val uri = channel.provideFileUri(bookId, file.id)
           val request = Request.Builder().url(uri.toString()).build()
           val response =
@@ -219,8 +227,15 @@ class ContentCachingManager
 
           val body = response.body
           val dest = properties.provideMediaCachePatch(bookId, file.id)
-          val tempDest = File(dest.parent, "${dest.name}.tmp")
           dest.parentFile?.mkdirs()
+          val tempDest =
+            try {
+              cacheTempFile(dest)
+            } catch (ex: Exception) {
+              Timber.e(ex, "Unable to prepare a temp file for ${file.id} in $bookId")
+              response.close()
+              return@withContext CacheState(CacheStatus.Error)
+            }
 
           try {
             tempDest.outputStream().use { output ->
@@ -337,3 +352,5 @@ class ContentCachingManager
         .flatMap { findRelatedFiles(it, book.files) }
         .distinctBy { it.id }
   }
+
+internal fun cacheTempFile(dest: File): File = File.createTempFile(dest.name, ".tmp", dest.parentFile)
