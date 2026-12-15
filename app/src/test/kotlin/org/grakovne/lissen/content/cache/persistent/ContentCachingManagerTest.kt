@@ -1,16 +1,27 @@
 package org.grakovne.lissen.content.cache.persistent
 
 import android.content.Context
+import android.net.Uri
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.grakovne.lissen.channel.common.MediaChannel
+import org.grakovne.lissen.channel.common.OperationError
+import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.content.cache.persistent.api.CachedBookRepository
 import org.grakovne.lissen.content.cache.persistent.api.CachedLibraryRepository
 import org.grakovne.lissen.domain.BookFile
 import org.grakovne.lissen.domain.CacheStatus
+import org.grakovne.lissen.domain.CurrentItemDownloadOption
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PlayingChapter
@@ -29,6 +40,7 @@ class ContentCachingManagerTest {
   private val registry = mockk<CachingSessionRegistry>(relaxed = true)
   private val progress = mockk<ContentCachingProgress>(relaxed = true)
   private val context = mockk<Context>(relaxed = true)
+  private val channel = mockk<MediaChannel>(relaxed = true)
 
   private lateinit var manager: ContentCachingManager
 
@@ -233,6 +245,82 @@ class ContentCachingManagerTest {
 
       manager.provideCachedChapterIds("book")
       verify { bookRepository.provideCachedChapterIds("book") }
+    }
+  }
+
+  @Nested
+  inner class CacheMediaItem {
+    @Test
+    fun `a shared file is probed once for the requested chapter`(
+      @TempDir dir: File,
+    ) = runBlocking {
+      val f0 = File(dir, "f0.mp4").apply { writeText("data") }
+      every { properties.provideMediaCachePatch("book", "f0") } returns f0
+      val chapters = listOf(chapter("c0", 0.0, 10.0), chapter("c1", 10.0, 20.0), chapter("c2", 20.0, 30.0))
+      val files = listOf(file("f0", 30.0))
+      coEvery { bookRepository.fetchBook("book") } returns item(chapters, files)
+
+      manager.cacheMediaItem(item(chapters, files), CurrentItemDownloadOption, channel, 25.0).toList()
+
+      verify(exactly = 1) { properties.provideMediaCachePatch("book", "f0") }
+    }
+
+    @Test
+    fun `files outside the requested chapters are not probed`(
+      @TempDir dir: File,
+    ) = runBlocking {
+      val f0 = File(dir, "f0.mp4")
+      val f1 = File(dir, "f1.mp4").apply { writeText("data") }
+      every { properties.provideMediaCachePatch("book", "f0") } returns f0
+      every { properties.provideMediaCachePatch("book", "f1") } returns f1
+      val chapters = listOf(chapter("c0", 0.0, 10.0), chapter("c1", 10.0, 20.0), chapter("c2", 20.0, 30.0))
+      val files = listOf(file("f0", 10.0), file("f1", 20.0))
+      coEvery { bookRepository.fetchBook("book") } returns item(chapters, files)
+
+      manager.cacheMediaItem(item(chapters, files), CurrentItemDownloadOption, channel, 25.0).toList()
+
+      verify(exactly = 0) { properties.provideMediaCachePatch("book", "f0") }
+      verify(exactly = 1) { properties.provideMediaCachePatch("book", "f1") }
+    }
+
+    @Test
+    fun `a chapter marked cached whose file is gone is downloaded again`(
+      @TempDir dir: File,
+    ) = runBlocking {
+      val f0 = File(dir, "f0.mp4")
+      every { properties.provideMediaCachePatch("book", "f0") } returns f0
+      coEvery { bookRepository.fetchBook("book") } returns
+        item(chapters = listOf(chapter("c0", 0.0, 20.0)), files = listOf(file("f0", 20.0)))
+
+      val client =
+        OkHttpClient
+          .Builder()
+          .addInterceptor { chain ->
+            Response
+              .Builder()
+              .request(chain.request())
+              .protocol(Protocol.HTTP_1_1)
+              .code(200)
+              .message("OK")
+              .body("bytes".toResponseBody("audio/mpeg".toMediaType()))
+              .build()
+          }.build()
+      coEvery { channel.provideDownloadClient() } returns client
+      val fileUri = mockk<Uri>()
+      every { fileUri.toString() } returns "https://example.test/f0"
+      every { channel.provideFileUri(any(), any()) } returns fileUri
+      coEvery { channel.fetchBookCover(any(), any()) } returns OperationResult.Error(OperationError.NetworkError)
+      coEvery { channel.fetchLibraries() } returns OperationResult.Error(OperationError.NetworkError)
+
+      manager
+        .cacheMediaItem(
+          item(chapters = listOf(chapter("c0", 0.0, 20.0)), files = listOf(file("f0", 20.0))),
+          CurrentItemDownloadOption,
+          channel,
+          0.0,
+        ).toList()
+
+      assertTrue(f0.exists())
     }
   }
 }

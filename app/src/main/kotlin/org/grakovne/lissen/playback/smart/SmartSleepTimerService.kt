@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.grakovne.lissen.common.RunningComponent
 import org.grakovne.lissen.content.LissenMediaProvider
+import org.grakovne.lissen.content.ordering.ChapterOrdering
 import org.grakovne.lissen.domain.AmbientSoundMode
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.ImuSample20Hz
@@ -39,6 +40,7 @@ import org.grakovne.lissen.playback.PlaybackCommand
 import org.grakovne.lissen.playback.PlaybackEvent
 import org.grakovne.lissen.playback.PlaybackEventBus
 import org.grakovne.lissen.playback.PlaybackGeometry
+import org.grakovne.lissen.playback.SeekTarget
 import org.grakovne.lissen.playback.SleepTimerFadeService
 import org.grakovne.lissen.playback.SmartSleepProjectionState
 import org.grakovne.lissen.playback.autoskip.AutoSkipPreferences
@@ -56,7 +58,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 @Singleton
@@ -581,30 +582,23 @@ class SmartSleepTimerService
       var targetChapterIndex = fadeStartChapterIndex
       var targetOffsetMs = fadeStartPositionMs
       var targetBookSec = rawTargetSec
+      var lastAwakeBookSec = rawTargetSec
+      var lastAwakeChapterId: String? = null
 
       if (book != null && book.chapters.isNotEmpty()) {
-        val resolvedSeek = PlaybackGeometry.resolveSeek(book, from = startBookSec, to = rawTargetSec)
-        if (resolvedSeek != null) {
-          targetChapterIndex = resolvedSeek.chapterIndex
-          targetOffsetMs = resolvedSeek.chapterPositionMs
-          targetBookSec = resolvedSeek.totalPosition
-
-          // Apply explicit chapter.introEndMs floor — NEVER forward-clamp on outroStartMs!
-          val targetChapter = book.chapters.getOrNull(targetChapterIndex)
-          if (targetChapter != null) {
-            val introEndMs =
-              autoSkipPreferences
-                .get(book.id)
-                .skippable(targetChapter.durationMs)
-                ?.introEndMs
-                ?: 0L
-            if (introEndMs > 0L && targetOffsetMs < introEndMs) {
-              val clampedMs = introEndMs.coerceAtMost(targetChapter.durationMs)
-              targetOffsetMs = clampedMs
-              targetBookSec = PlaybackGeometry.totalPosition(book, targetChapterIndex, clampedMs / 1000.0)
-            }
-          }
+        PlaybackGeometry.resolveSeek(book, from = startBookSec, to = rawTargetSec)?.let { seek ->
+          val floored = floorToIntro(book, seek)
+          targetChapterIndex = floored.chapterIndex
+          targetOffsetMs = floored.chapterPositionMs
+          targetBookSec = floored.totalPosition
         }
+        PlaybackGeometry
+          .resolveSeek(book, from = startBookSec, to = rawTargetSec, respectAvailability = false)
+          ?.let { seek ->
+            val floored = floorToIntro(book, seek)
+            lastAwakeBookSec = floored.totalPosition
+            lastAwakeChapterId = book.chapters.getOrNull(floored.chapterIndex)?.id
+          }
       }
 
       telemetryRecorder.recordDiscreteEvent(
@@ -659,7 +653,7 @@ class SmartSleepTimerService
               }
 
               if (resolved.createLastAwakeBookmark) {
-                launchLastAwakeBookmarkUpsert(book = book, targetBookSec = targetBookSec)
+                launchLastAwakeBookmarkUpsert(book = book, targetBookSec = lastAwakeBookSec, targetChapterId = lastAwakeChapterId)
               }
             }
 
@@ -708,9 +702,28 @@ class SmartSleepTimerService
         }
     }
 
+    private fun floorToIntro(
+      book: DetailedItem,
+      seek: SeekTarget,
+    ): SeekTarget {
+      val chapter = book.chapters.getOrNull(seek.chapterIndex) ?: return seek
+      // Apply explicit chapter.introEndMs floor — NEVER forward-clamp on outroStartMs!
+      val introEndMs = autoSkipPreferences.get(book.id).skippable(chapter.durationMs)?.introEndMs ?: 0L
+      if (introEndMs <= 0L || seek.chapterPositionMs >= introEndMs) return seek
+
+      val clampedMs = introEndMs.coerceAtMost(chapter.durationMs)
+      return seek.copy(
+        chapterPositionMs = clampedMs,
+        // chapter.start is the position space progress and bookmarks use; the file timeline can
+        // differ from it for books with gaps or overlaps
+        totalPosition = chapter.start + clampedMs / 1000.0,
+      )
+    }
+
     private fun launchLastAwakeBookmarkUpsert(
       book: DetailedItem,
       targetBookSec: Double,
+      targetChapterId: String?,
     ) {
       val timeLabel = ZonedDateTime.now(clock).format(LAST_AWAKE_TIME_FORMATTER)
       val title = "$LAST_AWAKE_BOOKMARK_PREFIX · $timeLabel"
@@ -720,28 +733,51 @@ class SmartSleepTimerService
         scope?.launch(ioDispatcher) {
           try {
             val draft = BookmarkCoordinates.draft(book, targetBookSec, title) ?: return@launch
-            val existing =
-              mediaProvider.provideBookmarks(book.id).ifEmpty {
-                mediaProvider.updateAndProvideBookmarks(book.id)
-              }
+            val existing = mediaProvider.updateAndProvideBookmarks(book.id)
 
             val priorLastAwake = existing.filter { it.title.startsWith(LAST_AWAKE_BOOKMARK_PREFIX) }
             val manualBookmarkSeconds =
               existing
                 .filterNot { it.title.startsWith(LAST_AWAKE_BOOKMARK_PREFIX) }
-                .map { it.totalPosition.roundToLong() }
+                .map { it.totalPosition.toLong() } // the cache id and ABS time both truncate
                 .toSet()
 
-            var candidateSecond = draft.storedPosition.roundToLong().coerceAtLeast(0L)
-            var attempts = 0
-            while (candidateSecond in manualBookmarkSeconds && attempts < MAX_BOOKMARK_COLLISION_OFFSETS) {
-              candidateSecond += 1L
-              attempts += 1
-            }
+            val canonical = ChapterOrdering.canonical(book)
+            // the stored second can fall into a neighbouring chapter, so bounds come from the chapter the target is in
+            val bounds =
+              targetChapterId
+                ?.let { id -> canonical.chapters.firstOrNull { it.id == id } }
+                ?.let(ChapterOrdering::wholeSecondBounds)
+
+            val second = draft.storedPosition.toLong()
+            val candidateSecond =
+              when (second in manualBookmarkSeconds) {
+                false -> {
+                  second
+                }
+
+                true -> {
+                  val range = bounds
+                  if (range == null) {
+                    Timber.w(
+                      "Last Awake bookmark at ${second}s collides with a manual bookmark and the chapter has no free whole second; skipping",
+                    )
+                    return@launch
+                  }
+                  ((second + 1)..range.last).firstOrNull { it !in manualBookmarkSeconds }
+                    ?: ((second - 1) downTo range.first).firstOrNull { it !in manualBookmarkSeconds }
+                    ?: run {
+                      Timber.w(
+                        "Last Awake bookmark at ${second}s is fully occupied by manual bookmarks in ${range.first}..${range.last}; skipping",
+                      )
+                      return@launch
+                    }
+                }
+              }
 
             // Skip drop() on same-second "Last Awake" match so ABS upserts cleanly in place
             priorLastAwake
-              .filter { it.totalPosition.roundToLong() != candidateSecond }
+              .filter { it.totalPosition.toLong() != candidateSecond }
               .forEach { old -> mediaProvider.dropBookmark(old) }
 
             mediaProvider.createBookmark(
@@ -918,7 +954,6 @@ class SmartSleepTimerService
       private const val CANARY_WAKELOCK_TAG = "lissen:SmartSleepCanaryFade"
       private const val CANARY_REACTION_HEADROOM_SECONDS = 15f
       private const val MAX_SHAKE_AXIS_SAMPLES = 40
-      private const val MAX_BOOKMARK_COLLISION_OFFSETS = 60
 
       private val LAST_AWAKE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
     }

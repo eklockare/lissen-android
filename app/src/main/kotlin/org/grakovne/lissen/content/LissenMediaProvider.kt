@@ -1,6 +1,8 @@
 package org.grakovne.lissen.content
 
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.grakovne.lissen.channel.audiobookshelf.AudiobookshelfChannelProvider
 import org.grakovne.lissen.channel.audiobookshelf.common.api.ConditionalCache
 import org.grakovne.lissen.channel.common.ChannelAuthService
@@ -9,6 +11,8 @@ import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.common.LibraryOrderingConfiguration
+import org.grakovne.lissen.content.cache.common.CHAPTER_FILE_OVERLAP_EPSILON
+import org.grakovne.lissen.content.cache.common.withFileAvailability
 import org.grakovne.lissen.content.cache.persistent.LocalCacheRepository
 import org.grakovne.lissen.content.cache.temporary.CachedBookmarkProvider
 import org.grakovne.lissen.content.cache.temporary.CachedCoverProvider
@@ -383,7 +387,28 @@ class LissenMediaProvider
         .fold(onSuccess = { it }, onFailure = { item })
 
     private suspend fun prepareForPlayback(canonical: DetailedItem): OperationResult<DetailedItem> =
-      moveToAvailableChapter(applyOrdering(canonical)).map { trimProgress(it) }
+      moveToAvailableChapter(applyOrdering(reconcileAvailability(canonical))).map { trimProgress(it) }
+
+    /**
+     * Cache rows are recorded per chapter while audio is stored per file: a chapter whose files are
+     * all on the device is playable even when its own row is not marked cached. Server items already
+     * carry the server's availability and are left untouched.
+     */
+    private suspend fun reconcileAvailability(item: DetailedItem): DetailedItem {
+      if (!item.localProvided || item.files.isEmpty()) return item
+
+      val fileAvailability =
+        withContext(Dispatchers.IO) {
+          item.files.associate { file -> file.id to (localCacheRepository.provideFileUri(item.id, file.id) != null) }
+        }
+
+      return item.copy(
+        chapters =
+          item.chapters.withFileAvailability(item.files, CHAPTER_FILE_OVERLAP_EPSILON) {
+            fileAvailability[it] == true
+          },
+      )
+    }
 
     private fun applyOrdering(detailedItem: DetailedItem): DetailedItem {
       val canonical = ChapterOrdering.canonical(detailedItem)
@@ -404,9 +429,10 @@ class LissenMediaProvider
         return OperationResult.Success(detailedItem)
       }
 
+      // nothing on the device to move to: streaming and caching must stay possible
       val fallback =
         detailedItem.chapters.firstOrNull { it.available }
-          ?: return OperationResult.Error(OperationError.InternalError)
+          ?: return OperationResult.Success(detailedItem)
 
       return OperationResult.Success(
         detailedItem.copy(
