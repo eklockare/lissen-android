@@ -3,6 +3,7 @@ package org.grakovne.lissen.ui
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -17,6 +18,7 @@ import androidx.test.rule.GrantPermissionRule
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.grakovne.lissen.domain.AllItemsDownloadOption
+import org.grakovne.lissen.domain.NumberItemDownloadOption
 import org.grakovne.lissen.domain.RemainingItemsDownloadOption
 import org.grakovne.lissen.persistence.preferences.DownloadPreferences
 import org.grakovne.lissen.persistence.preferences.LibraryPreferences
@@ -151,5 +153,21 @@ class CacheSettingsE2ETest {
     composeRule.waitForIdle()
 
     assertEquals(RemainingItemsDownloadOption, downloadPreferences.getAutoDownloadOption())
+  }
+
+  @Test
+  fun autoDownloadSheet_legacyNumberItems999StaysIntactWhenTappingAll() {
+    downloadPreferences.saveAutoDownloadOption(NumberItemDownloadOption(999))
+    navigateToCacheSettings()
+
+    composeRule.onNodeWithTag("autoDownloadOptionRow").performClick()
+    composeRule.waitUntilAtLeastOneExists(matcher = entireBookHeaderMatcher(), timeoutMillis = TIMEOUT_MS)
+    composeRule.onNode(hasText("All") and hasClickAction()).performClick()
+    composeRule.waitForIdle()
+
+    assertEquals(
+      999,
+      (downloadPreferences.getAutoDownloadOption() as NumberItemDownloadOption).itemsNumber,
+    )
   }
 }
