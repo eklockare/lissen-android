@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.common.copyTo
+import org.grakovne.lissen.content.cache.common.CHAPTER_FILE_OVERLAP_EPSILON
 import org.grakovne.lissen.content.cache.common.findRelatedFiles
 import org.grakovne.lissen.content.cache.common.withBlur
 import org.grakovne.lissen.content.cache.persistent.api.CachedBookRepository
@@ -75,7 +76,7 @@ class ContentCachingManager
 
       val cachingChapters = requestedChapters.filterNot { it.id in requestedExistingChapterIds }
 
-      val requestedFiles = findRequestedFiles(mediaItem, cachingChapters)
+      val requestedFiles = findRequestedFiles(mediaItem, cachingChapters, CHAPTER_FILE_OVERLAP_EPSILON)
 
       if (requestedFiles.isEmpty()) {
         emit(CacheState(CacheStatus.Completed))
@@ -126,7 +127,7 @@ class ContentCachingManager
           .filter { properties.provideMediaCachePatch(mediaItem.id, it.id).exists() }
           .mapTo(protectedFileIds) { it.id }
 
-        deleteChapterFiles(mediaItem, cachingChapters, protectedFileIds)
+        deleteChapterFiles(mediaItem, cachingChapters, protectedFileIds, CHAPTER_FILE_OVERLAP_EPSILON)
         emit(CacheState(CacheStatus.Error))
       }
     }
@@ -163,8 +164,9 @@ class ContentCachingManager
       item: DetailedItem,
       chapters: List<PlayingChapter>,
       skipFileIds: Set<String> = emptySet(),
+      minOverlap: Double = 0.0,
     ) {
-      findRequestedFiles(item, chapters)
+      findRequestedFiles(item, chapters, minOverlap)
         .filterNot { it.id in skipFileIds }
         .forEach { file ->
           val binaryContent = properties.provideMediaCachePatch(item.id, file.id)
@@ -392,9 +394,10 @@ class ContentCachingManager
     private fun findRequestedFiles(
       book: DetailedItem,
       requestedChapters: List<PlayingChapter>,
+      minOverlap: Double = 0.0,
     ): List<BookFile> =
       requestedChapters
-        .flatMap { findRelatedFiles(it, book.files) }
+        .flatMap { findRelatedFiles(it, book.files, minOverlap) }
         .distinctBy { it.id }
   }
 
