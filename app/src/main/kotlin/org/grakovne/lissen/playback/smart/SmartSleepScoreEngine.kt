@@ -306,6 +306,7 @@ class SmartSleepScoreEngine(
     updateLightHysteresis(hasLux, lux, dtSeconds)
 
     val onCellular = networkTransportOrdinal == NETWORK_CELLULAR_ORDINAL
+    // SCHEDULED means auto-armed by the default timer, not necessarily inside the bedtime window
     val drivingSuppressed =
       activationSource == TimerActivationSource.SCHEDULED &&
         (inCarMode || (hasLocationPermission && speedNullable != null)) &&
@@ -514,10 +515,14 @@ class SmartSleepScoreEngine(
       }
 
     val circadianMult =
-      when {
-        resolved.isCoreNight(localMinuteOfDay) -> resolved.circadianNightBoost
-        resolved.isWithinSchedule(localMinuteOfDay) -> 1.0f
-        else -> resolved.daytimeSlowdown
+      if (!resolved.scheduleEnabled) {
+        1.0f
+      } else {
+        when {
+          resolved.isCoreNight(localMinuteOfDay) -> resolved.circadianNightBoost
+          resolved.isWithinSchedule(localMinuteOfDay) -> 1.0f
+          else -> resolved.daytimeSlowdown
+        }
       }
 
     val chargingMult = if (chargingTypeOrdinal != 0) resolved.chargingBoost else 1.0f
