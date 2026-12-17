@@ -129,6 +129,10 @@ class MediaRepositoryTest {
   private val autoSkipPreferences = mockk<AutoSkipPreferences>(relaxed = true)
   private val mediaChannel = mockk<LissenMediaProvider>(relaxed = true)
   private val steps = PlaybackSteps()
+  private val ambientTailController =
+    mockk<AmbientTailController>(relaxed = true) {
+      every { isAmbientTailPlaying } returns MutableStateFlow(false)
+    }
   private val travelContextProvider = mockk<TravelContextProvider>(relaxed = true)
   private val defaultTimerOptionFlow = MutableSharedFlow<TimerOption?>(replay = 1, extraBufferCapacity = 1)
 
@@ -158,10 +162,6 @@ class MediaRepositoryTest {
         every { smartSleepPhase } returns MutableStateFlow(SmartSleepPhase.INACTIVE)
       }
     val smartSleepTelemetryRecorder = mockk<SmartSleepTelemetryRecorder>(relaxed = true)
-    val ambientTailController =
-      mockk<AmbientTailController>(relaxed = true) {
-        every { isAmbientTailPlaying } returns MutableStateFlow(false)
-      }
 
     return MediaRepository(
       preferences,
@@ -678,6 +678,20 @@ class MediaRepositoryTest {
         repository.refreshTimer()
 
         assertEquals(PlaybackCommand.SetTimer(20.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+      }
+  }
+
+  @Nested
+  inner class AmbientSeekGuard {
+    @Test
+    fun `a seek during the ambient tail is ignored`() =
+      runTest {
+        playing(podcast(progress = progress(35.0)), playing = true)
+        every { ambientTailController.isAmbientTailPlaying } returns MutableStateFlow(true)
+
+        repository.setTotalPosition(10.0)
+
+        assertTrue(player.calls.isEmpty())
       }
   }
 

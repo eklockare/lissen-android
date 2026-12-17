@@ -235,8 +235,17 @@ class PlaybackService : MediaLibraryService() {
       var allocatedFilesEnd = 0.0
 
       chapters.forEachIndexed { index, chapter ->
+        // exact comparison: advancing on an epsilon would skip a file a chapter still overlaps
+        while (currentFile.duration > 0.0 &&
+          allocatedFilesEnd + currentFile.duration <= chapter.start &&
+          filesIterator.hasNext()
+        ) {
+          allocatedFilesEnd += currentFile.duration
+          currentFile = filesIterator.next()
+        }
+
         val chapterClips = ArrayList<FileClip>(1)
-        var outstandingPartStart = chapter.start
+        var outstandingPartStart = maxOf(chapter.start, allocatedFilesEnd)
 
         while (outstandingPartStart < chapter.end - CHAPTER_FILE_OVERLAP_EPSILON) {
           val currentFileEnd = allocatedFilesEnd + currentFile.duration
@@ -259,7 +268,17 @@ class PlaybackService : MediaLibraryService() {
             break
           }
 
-          outstandingPartStart = overlapEnd
+          outstandingPartStart = maxOf(outstandingPartStart, overlapEnd)
+        }
+
+        if (chapterClips.isEmpty() && currentFile.duration > 0.0) {
+          // a chapter shorter than the epsilon yields no clip in the walk above; keep the
+          // piece it really covers of the file it sits on instead of an empty media item
+          val clipStart = (chapter.start - allocatedFilesEnd).coerceIn(0.0, currentFile.duration)
+          val clipEnd = (chapter.end - allocatedFilesEnd).coerceIn(clipStart, currentFile.duration)
+          if (clipEnd > clipStart) {
+            chapterClips.add(FileClip(fileId = currentFile.id, clipStart = clipStart, clipEnd = clipEnd))
+          }
         }
         result.add(resolvedFilesConsumer(index, chapter, chapterClips))
       }

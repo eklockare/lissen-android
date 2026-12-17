@@ -664,6 +664,7 @@ class MediaRepository
           book = book,
           mediaItemIndex = player.currentMediaItemIndex,
           filePosition = player.currentPositionMs / 1000.0,
+          chapterStart = player.currentMediaItemChapterStartMs?.div(1000.0),
         )
 
       updateCurrentTrackData()
@@ -690,6 +691,10 @@ class MediaRepository
       position: Double,
       step: Boolean = false,
     ) {
+      if (isAmbientTailActive()) {
+        Timber.w("Ignoring seek to ${position.toInt()}s: the ambient tail owns the player")
+        return
+      }
       val book = playingBook.value ?: return
 
       if (queueRebuildInFlight) {
@@ -702,6 +707,9 @@ class MediaRepository
       if (target == null) {
         Timber.d("Tried to seek on the empty book")
         return
+      }
+      target.redirectedFrom?.let { from ->
+        Timber.w("Seek to ${position.toInt()}s redirected from chapter $from to ${target.chapterIndex}: the target is not on the device")
       }
 
       mainThread.run {

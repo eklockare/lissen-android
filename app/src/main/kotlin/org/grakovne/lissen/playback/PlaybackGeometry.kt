@@ -16,6 +16,8 @@ data class SeekTarget(
   val totalPosition: Double,
   val chapterIndex: Int,
   val chapterPositionMs: Long,
+  /** Set when the requested chapter was unavailable and another one was chosen. */
+  val redirectedFrom: Int? = null,
 )
 
 enum class ScrollingDirection {
@@ -46,7 +48,12 @@ object PlaybackGeometry {
     book: DetailedItem,
     mediaItemIndex: Int,
     filePosition: Double,
+    chapterStart: Double? = null,
   ): Double {
+    // the queue item knows where its chapter really starts; the book sum assumes the
+    // media item index and the chapter index are the same list
+    if (chapterStart != null) return chapterStart + filePosition
+
     val chapters = book.chapters
     val accumulated = chapters.take(mediaItemIndex.coerceIn(0, chapters.size)).sumOf { it.duration }
 
@@ -66,8 +73,9 @@ object PlaybackGeometry {
       ?.let { it.start + chapterPosition }
 
   /**
-   * A seek into a chapter that is not on the device moves to the nearest chapter that is:
-   * first in the direction of the seek, and the other way round when nothing lies ahead.
+   * A seek into a chapter that is not on the device moves to the nearest available chapter in
+   * either direction (the seek direction only breaks ties), and is refused when nothing is
+   * available. The target reports [SeekTarget.redirectedFrom] when it moved.
    *
    * @param respectAvailability true ([from]..[to] playback seek) lands on the nearest available
    *   chapter; false (bookmark target) keeps the exact target even when its chapter is missing.
@@ -89,18 +97,27 @@ object PlaybackGeometry {
       }
 
     val requestedIndex = calculateChapterIndex(book, clamped)
-    val safePosition =
-      when (respectAvailability && chapters.getOrNull(requestedIndex)?.available == false) {
-        true -> nearestAvailable(book, requestedIndex, direction)?.let { chapters[it].start } ?: clamped
-        false -> clamped
-      }
+    val requestedAvailable = chapters.getOrNull(requestedIndex)?.available != false
+    if (!respectAvailability || requestedAvailable) {
+      val (chapterIndex, chapterPosition) = calculateChapterIndexAndPosition(book, clamped)
+      return SeekTarget(
+        totalPosition = clamped,
+        chapterIndex = chapterIndex,
+        chapterPositionMs = (chapterPosition * 1000).toLong(),
+      )
+    }
 
+    // Never jump silently to a distant chapter (the old backward-first search could land on
+    // chapter 0): pick the nearest available one in either direction, or refuse.
+    val nearest = nearestAvailable(book, requestedIndex, direction) ?: return null
+    val safePosition = chapters[nearest].start
     val (chapterIndex, chapterPosition) = calculateChapterIndexAndPosition(book, safePosition)
 
     return SeekTarget(
       totalPosition = safePosition,
       chapterIndex = chapterIndex,
       chapterPositionMs = (chapterPosition * 1000).toLong(),
+      redirectedFrom = requestedIndex,
     )
   }
 
@@ -113,10 +130,11 @@ object PlaybackGeometry {
     val forward = (index..chapters.lastIndex).firstOrNull { chapters[it].available }
     val backward = (index downTo 0).firstOrNull { chapters[it].available }
 
-    return when (direction) {
-      ScrollingDirection.FORWARD -> forward ?: backward
-      ScrollingDirection.BACKWARD -> backward ?: forward
-    }
+    return listOfNotNull(forward, backward)
+      .minWithOrNull(
+        compareBy<Int> { kotlin.math.abs(it - index) }
+          .thenBy { if (direction == ScrollingDirection.FORWARD) -it else it },
+      )
   }
 
   fun nextChapter(

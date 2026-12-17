@@ -163,6 +163,30 @@ class PlayerE2ETest {
   }
 
   @Test
+  fun player_normalizesInconsistentServerChapters() {
+    login()
+
+    composeRule.onNodeWithTag("libraryGrid").performScrollToNode(hasText("Zzz Pathological Chapters"))
+    composeRule.onNodeWithText("Zzz Pathological Chapters").performClick()
+    composeRule.waitUntilAtLeastOneExists(hasTestTag("playerScreen"), TIMEOUT_MS)
+    composeRule.waitUntil(TIMEOUT_MS) { mediaRepository.playingBook.value?.id == "book-3" }
+
+    val chapters = mediaRepository.playingBook.value!!.chapters
+    // raw fixture: 6 marks with an inverted span, an overlap, a zero-length mark, a duplicate
+    // id and a last end of 290s on a 300s file -> 4 playable marks ending at 300 plus the
+    // preserved zero-length mark
+    assertEquals(5, chapters.size)
+    val playable = chapters.filter { it.end > it.start }
+    assertEquals(playable.map { it.start }.sorted(), playable.map { it.start })
+    playable.zipWithNext { first, second -> assertEquals(first.end, second.start, 0.01) }
+    chapters.forEach { assertEquals(it.end - it.start, it.duration, 0.01) }
+    assertEquals(300.0, playable.last().end, 0.01)
+
+    // Row-tap-to-chapter is pinned by the JVM PlaybackGeometry and PlayerViewModel tests;
+    // this E2E's unique value is the real server payload reaching the player normalized.
+  }
+
+  @Test
   fun player_continuePlaybackStartsOnceAndKeepsThePauseAcrossSettings() {
     loginAndOpenBook()
     composeRule.onNodeWithTag("playerBackButton").performClick()
