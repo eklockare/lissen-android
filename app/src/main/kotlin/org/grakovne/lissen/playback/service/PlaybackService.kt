@@ -30,6 +30,7 @@ import org.grakovne.lissen.playback.MediaLibrarySessionProvider
 import org.grakovne.lissen.playback.PlaybackCommand
 import org.grakovne.lissen.playback.PlaybackEvent
 import org.grakovne.lissen.playback.PlaybackEventBus
+import org.grakovne.lissen.playback.PlaybackGeometry
 import org.grakovne.lissen.playback.SleepTimerFadeService
 import org.grakovne.lissen.playback.isInRestartWindow
 import org.grakovne.lissen.playback.smart.AmbientTailController
@@ -288,20 +289,7 @@ class PlaybackService : MediaLibraryService() {
 
     @UnstableApi
     fun bookToChapterMediaItems(book: DetailedItem): MediaItemsWithStartPosition {
-      var (chapterIndex, chapterOffset) =
-        book
-          .progress
-          ?.currentTime
-          ?.let { calculateChapterIndexAndPosition(book, it) }
-          ?: ChapterPosition(0, 0.0)
-
-      val negativeChapter = chapterIndex < 0
-      val lastMoments = !negativeChapter && book.isInRestartWindow(book.progress?.currentTime ?: 0.0)
-
-      if (negativeChapter || lastMoments) {
-        chapterIndex = 0
-        chapterOffset = 0.0
-      }
+      val resume = PlaybackGeometry.resumePosition(book, book.progress?.currentTime, book::isInRestartWindow)
 
       val chapterMediaItems =
         resolveChapterToFiles(chapters = book.chapters, files = book.files) { index, chapter, resolvedFiles ->
@@ -328,7 +316,7 @@ class PlaybackService : MediaLibraryService() {
             ).setTag(book)
             .build()
         }
-      return MediaItemsWithStartPosition(chapterMediaItems, chapterIndex, (chapterOffset * 1000).toLong())
+      return MediaItemsWithStartPosition(chapterMediaItems, resume.chapterIndex, (resume.chapterOffset * 1000).toLong())
     }
   }
 }

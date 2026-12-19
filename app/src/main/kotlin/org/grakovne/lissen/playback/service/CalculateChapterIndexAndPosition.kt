@@ -31,6 +31,7 @@ fun calculateChapterIndexAndPosition(
 ): ChapterPosition {
   val chapters = book.chapters
   if (chapters.isEmpty()) return ChapterPosition(-1, 0.0)
+  if (!overallPosition.isFinite()) return ChapterPosition(0, 0.0)
 
   // A trailing zero-length mark can have a smaller end than an earlier chapter, and an
   // all-invalid list is returned untouched, so the bound is the playable maximum (or any end).
@@ -57,7 +58,7 @@ fun calculateChapterIndexAndPosition(
   return if (next != null && position >= boundary) {
     ChapterPosition(next, (position - chapters[next].start).coerceIn(0.0, chapters[next].duration))
   } else {
-    ChapterPosition(index, (position - chapter.start).coerceIn(0.0, chapter.duration))
+    ChapterPosition(index, (position - chapter.start).coerceIn(0.0, chapter.duration.coerceAtLeast(0.0)))
   }
 }
 
