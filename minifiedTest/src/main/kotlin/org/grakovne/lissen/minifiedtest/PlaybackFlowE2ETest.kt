@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class PlaybackFlowE2ETest {
@@ -56,13 +57,40 @@ class PlaybackFlowE2ETest {
     val current = currentChapter()
     if (current.number < current.total) {
       clickElement(By.desc("Next track"))
-      assertEquals(current.number + 1, awaitChapterNumber(current.number))
+      assertEquals(current.number + 1, awaitChapterNumber(current.number + 1))
       assertEquals(current.number, gotoPreviousChapter(current.number + 1))
     } else {
       assertEquals(current.number - 1, gotoPreviousChapter(current.number))
       clickElement(By.desc("Next track"))
-      assertEquals(current.number, awaitChapterNumber(current.number - 1))
+      assertEquals(current.number, awaitChapterNumber(current.number))
     }
+  }
+
+  @Test
+  fun playback_gapBook_showsTheChapterThatIsPlayingWhenPaused() = loggedInApp {
+    openBook(By.res("bookItem_book-4"))
+    waitForElement(By.res("chapterList"), PLAYBACK_TIMEOUT_MS)
+    // Pause first: the assertion then reads a frozen label instead of racing the progress poller.
+    if (elementExists(By.desc("Pause"), SHORT_MS)) {
+      clickElement(By.desc("Pause"))
+      waitForElement(By.desc("Play"))
+    }
+    clickElement(By.text(CHAPTER_ROW_3))
+    assertEquals("tapping the third chapter should make it current", 3, awaitChapterNumber(3))
+    assertEquals("Chapter 3 of 3", textOf(By.res("playerChapterNumber"), 10_000))
+    val title = awaitMediaTitlePrefix("3 - ")
+    assertTrue("the player should name the chapter it is actually in, got '$title'", title.startsWith("3 - "))
+  }
+
+  /** The notification title follows a chapter change asynchronously; wait for it before asserting. */
+  private fun UiAutomatorTestScope.awaitMediaTitlePrefix(prefix: String, timeoutMs: Long = 15_000): String {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    var title = playingMediaTitle()
+    while (System.currentTimeMillis() < deadline && !title.startsWith(prefix)) {
+      Thread.sleep(300)
+      title = playingMediaTitle()
+    }
+    return title
   }
 
   private fun UiAutomatorTestScope.openFirstBookAndReady() {
@@ -86,25 +114,27 @@ class PlaybackFlowE2ETest {
   // restart left the position at the chapter start, so the second press steps back.
   private fun UiAutomatorTestScope.gotoPreviousChapter(from: Int): Int {
     clickElement(By.desc("Previous track"))
-    val pressed = awaitChapterNumber(from)
+    val pressed = awaitChapterChange(from)
     if (pressed != from) return pressed
     clickElement(By.desc("Previous track"))
-    return awaitChapterNumber(from)
+    return awaitChapterChange(from)
   }
 
-  private fun UiAutomatorTestScope.awaitChapterNumber(from: Int): Int {
+  /** Waits until the header leaves [from] - the press either restarted the chapter or stepped back. */
+  private fun UiAutomatorTestScope.awaitChapterChange(from: Int): Int {
     val deadline = System.currentTimeMillis() + 15_000
-    while (System.currentTimeMillis() < deadline) {
-      val n = currentChapter().number
-      if (n != from) return n
+    var observed = currentChapter().number
+    while (observed == from && System.currentTimeMillis() < deadline) {
       Thread.sleep(300)
+      observed = currentChapter().number
     }
-    return currentChapter().number
+    return observed
   }
 
   private data class ChapterNumber(val number: Int, val total: Int)
 
   companion object {
     const val PLAYBACK_TIMEOUT_MS = 120_000L
+    val CHAPTER_ROW_3: Pattern = Pattern.compile("^3\\s-\\s.*")
   }
 }

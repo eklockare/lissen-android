@@ -1,6 +1,7 @@
 package org.grakovne.lissen.playback
 
 import org.grakovne.lissen.domain.DetailedItem
+import org.grakovne.lissen.domain.timelineEnd
 import org.grakovne.lissen.playback.autoskip.AutoSkipConfiguration
 import org.grakovne.lissen.playback.autoskip.chapterEndSeconds
 import org.grakovne.lissen.playback.service.calculateChapterIndex
@@ -18,6 +19,11 @@ data class SeekTarget(
   val chapterPositionMs: Long,
   /** Set when the requested chapter was unavailable and another one was chosen. */
   val redirectedFrom: Int? = null,
+)
+
+data class ResumePosition(
+  val chapterIndex: Int,
+  val chapterOffset: Double,
 )
 
 enum class ScrollingDirection {
@@ -44,6 +50,20 @@ object PlaybackGeometry {
     )
   }
 
+  fun resumePosition(
+    book: DetailedItem,
+    progress: Double?,
+    restartWindow: (Double) -> Boolean,
+  ): ResumePosition {
+    val position = progress?.takeIf { it.isFinite() } ?: return ResumePosition(0, 0.0)
+    if (restartWindow(position)) return ResumePosition(0, 0.0)
+
+    val (index, offset) = calculateChapterIndexAndPosition(book, position)
+    val chapter = book.chapters.getOrNull(index) ?: return ResumePosition(0, 0.0)
+
+    return ResumePosition(index.coerceAtLeast(0), offset.coerceIn(0.0, chapter.duration.coerceAtLeast(0.0)))
+  }
+
   fun totalPosition(
     book: DetailedItem,
     mediaItemIndex: Int,
@@ -55,12 +75,14 @@ object PlaybackGeometry {
     if (chapterStart != null) return chapterStart + filePosition
 
     val chapters = book.chapters
-    val accumulated = chapters.take(mediaItemIndex.coerceIn(0, chapters.size)).sumOf { it.duration }
+    val safePosition = filePosition.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
+    val index = mediaItemIndex.coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
+    val chapter = chapters.getOrNull(index) ?: return safePosition
 
-    return accumulated + filePosition
+    return (chapter.start + safePosition).coerceIn(chapter.start, chapter.end.coerceAtLeast(chapter.start))
   }
 
-  fun totalDuration(book: DetailedItem): Double = book.chapters.sumOf { it.duration }
+  fun totalDuration(book: DetailedItem): Double = book.chapters.timelineEnd()
 
   fun absolutePosition(
     book: DetailedItem,

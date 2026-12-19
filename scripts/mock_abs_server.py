@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Deterministic local mock Audiobookshelf server for Lissen Smart KVM emulator UI/E2E tests.
 
-Pure Python 3 standard library; serves two multi-chapter audiobooks backed by a
-generated 300-second 24 kHz 16-bit mono RIFF/WAVE stream (with HTTP Range
+Pure Python 3 standard library; serves three multi-chapter audiobooks backed by
+a generated 300-second 24 kHz 16-bit mono RIFF/WAVE stream (with HTTP Range
 support) and valid PNG cover art so ExoPlayer buffers, plays, seeks, syncs,
-and bookmarks 100% offline with zero external network dependency.
+and bookmarks 100% offline with zero external network dependency. book-3's
+chapter marks leave a 40 s gap, the shape that used to desync the player.
 """
 
 from __future__ import annotations
@@ -101,10 +102,18 @@ PATHOLOGICAL_CHAPTERS = [
 def chapters_for(b: dict) -> list:
     if b["id"] == "book-3":
         return list(PATHOLOGICAL_CHAPTERS)
+    if b.get("chapters"):
+        return list(b["chapters"])
     return [
         {"id": "0", "start": 0.0, "end": 150.0, "title": "1 - Evening Calm"},
-        {"id": "1", "start": 150.0, "end": float(AUDIO_DURATION_SEC), "title": "2 - Deep Sleep"},
+        {
+            "id": "1",
+            "start": 150.0,
+            "end": float(AUDIO_DURATION_SEC),
+            "title": "2 - Deep Sleep",
+        },
     ]
+
 
 LIBRARY_ID = "lib-audiobooks-1"
 USER_ID = "user-demo-1"
@@ -130,6 +139,15 @@ BOOKS = [
         "description": "Deterministic two-chapter audiobook for Lissen Smart KVM UI/E2E verification.",
         "fileIno": "file-book-1-main",
         "filename": "sleepy_hollow.wav",
+        "chapters": [
+            {"id": "0", "start": 0.0, "end": 150.0, "title": "1 - Evening Calm"},
+            {
+                "id": "1",
+                "start": 150.0,
+                "end": float(AUDIO_DURATION_SEC),
+                "title": "2 - Deep Sleep",
+            },
+        ],
     },
     {
         "id": "book-2",
@@ -149,6 +167,46 @@ BOOKS = [
         "description": "Second deterministic test audiobook for E2E library and progress checks.",
         "fileIno": "file-book-2-main",
         "filename": "zephyr_nights.wav",
+        "chapters": [
+            {"id": "0", "start": 0.0, "end": 150.0, "title": "1 - Evening Calm"},
+            {
+                "id": "1",
+                "start": 150.0,
+                "end": float(AUDIO_DURATION_SEC),
+                "title": "2 - Deep Sleep",
+            },
+        ],
+    },
+    {
+        # Gapped timeline fixture: 40 s between chapter 1 and 2, last mark at the audio end.
+        # The oldest addedAt keeps it behind book-1 wherever the list is ordered by recency.
+        "id": "book-4",
+        "ino": "1004",
+        "libraryId": LIBRARY_ID,
+        "addedAt": 1699999900000,
+        "ctimeMs": 1699999900000,
+        "title": "Middle Night Gaps",
+        "subtitle": "Gapped Chapters Edition",
+        "authorId": "author-3",
+        "authorName": "Ada Marsh",
+        "narrator": "Local Narrator",
+        "genre": "Fiction",
+        "seriesId": "series-1",
+        "seriesName": "Midnight Tales",
+        "seriesSeq": "3",
+        "description": "Deterministic three-chapter audiobook whose marks leave a 40 s gap.",
+        "fileIno": "file-book-4-main",
+        "filename": "middle_night_gaps.wav",
+        "chapters": [
+            {"id": "0", "start": 0.0, "end": 90.0, "title": "1 - Drifting Off"},
+            {"id": "1", "start": 130.0, "end": 220.0, "title": "2 - Quiet Gap"},
+            {
+                "id": "2",
+                "start": 220.0,
+                "end": float(AUDIO_DURATION_SEC),
+                "title": "3 - Deep Drift",
+            },
+        ],
     },
     {
         "id": "book-3",
@@ -227,7 +285,9 @@ class MockAbsState:
             )
             if current_time is not None:
                 entry["currentTime"] = float(current_time)
-                entry["progress"] = min(1.0, max(0.0, float(current_time) / AUDIO_DURATION_SEC))
+                entry["progress"] = min(
+                    1.0, max(0.0, float(current_time) / AUDIO_DURATION_SEC)
+                )
             if is_finished is not None:
                 entry["isFinished"] = bool(is_finished)
             entry["lastUpdate"] = int(time.time() * 1000)
@@ -242,8 +302,11 @@ class MockAbsState:
                 "createdAt": int(time.time() * 1000),
             }
             self.bookmarks = [
-                x for x in self.bookmarks
-                if not (x["libraryItemId"] == item_id and int(x["time"]) == int(time_sec))
+                x
+                for x in self.bookmarks
+                if not (
+                    x["libraryItemId"] == item_id and int(x["time"]) == int(time_sec)
+                )
             ]
             self.bookmarks.append(bm)
             return dict(bm)
@@ -251,8 +314,11 @@ class MockAbsState:
     def drop_bookmark(self, item_id: str, total_time: int) -> None:
         with self.lock:
             self.bookmarks = [
-                x for x in self.bookmarks
-                if not (x["libraryItemId"] == item_id and int(x["time"]) == int(total_time))
+                x
+                for x in self.bookmarks
+                if not (
+                    x["libraryItemId"] == item_id and int(x["time"]) == int(total_time)
+                )
             ]
 
 
@@ -286,7 +352,13 @@ def book_to_detail(b: dict) -> dict:
                 "authors": [{"id": b["authorId"], "name": b["authorName"]}],
                 "narrators": [b["narrator"]],
                 "genres": [b["genre"]],
-                "series": [{"id": b["seriesId"], "name": b["seriesName"], "sequence": b["seriesSeq"]}],
+                "series": [
+                    {
+                        "id": b["seriesId"],
+                        "name": b["seriesName"],
+                        "sequence": b["seriesSeq"],
+                    }
+                ],
                 "description": b["description"],
                 "publisher": "Lissen Smart Test Press",
                 "publishedYear": "2026",
@@ -372,7 +444,9 @@ def make_handler(state: MockAbsState):
                         # RFC 9110 suffix-byte-range-spec: bytes=-N
                         suffix = int(end_s)
                         if suffix <= 0:
-                            self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                            self.send_response(
+                                HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE
+                            )
                             self.send_header("Content-Range", f"bytes */{total}")
                             self.send_header("Content-Length", "0")
                             self.end_headers()
@@ -383,7 +457,9 @@ def make_handler(state: MockAbsState):
                         start = int(start_s)
                         end = int(end_s) if end_s else total - 1
                         if start >= total or end < start:
-                            self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                            self.send_response(
+                                HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE
+                            )
                             self.send_header("Content-Range", f"bytes */{total}")
                             self.send_header("Content-Length", "0")
                             self.end_headers()
@@ -488,7 +564,10 @@ def make_handler(state: MockAbsState):
                             "displayOrder": 1,
                         },
                         "filterdata": {
-                            "authors": [{"id": b["authorId"], "name": b["authorName"]} for b in BOOKS],
+                            "authors": [
+                                {"id": b["authorId"], "name": b["authorName"]}
+                                for b in BOOKS
+                            ],
                             "genres": sorted({b["genre"] for b in BOOKS}),
                             "tags": [],
                             "series": [{"id": "series-1", "name": "Midnight Tales"}],
@@ -530,14 +609,25 @@ def make_handler(state: MockAbsState):
                 limit = int(qs.get("limit", ["50"])[0] or "50")
                 page = int(qs.get("page", ["0"])[0] or "0")
                 start = page * limit
-                page_items = [book_to_library_item(b) for b in items[start : start + limit]]
-                self._send_json({"results": page_items, "page": page, "total": len(items)})
+                page_items = [
+                    book_to_library_item(b) for b in items[start : start + limit]
+                ]
+                self._send_json(
+                    {"results": page_items, "page": page, "total": len(items)}
+                )
                 return
 
             if path == f"/api/libraries/{LIBRARY_ID}/authors":
                 self._send_json(
                     {
-                        "results": [{"id": b["authorId"], "name": b["authorName"], "numBooks": 1} for b in BOOKS],
+                        "results": [
+                            {
+                                "id": b["authorId"],
+                                "name": b["authorName"],
+                                "numBooks": 1,
+                            }
+                            for b in BOOKS
+                        ],
                         "page": 0,
                         "total": len(BOOKS),
                     }
@@ -545,11 +635,20 @@ def make_handler(state: MockAbsState):
                 return
 
             if path == f"/api/libraries/{LIBRARY_ID}/stats":
-                self._send_json({"genresWithCount": [{"genre": "Classic", "count": 1}, {"genre": "Fiction", "count": 1}]})
+                self._send_json(
+                    {
+                        "genresWithCount": [
+                            {"genre": "Classic", "count": 1},
+                            {"genre": "Fiction", "count": 1},
+                        ]
+                    }
+                )
                 return
 
             if path == f"/api/libraries/{LIBRARY_ID}/narrators":
-                self._send_json({"narrators": [{"name": "Local Narrator", "numBooks": len(BOOKS)}]})
+                self._send_json(
+                    {"narrators": [{"name": "Local Narrator", "numBooks": len(BOOKS)}]}
+                )
                 return
 
             if path == f"/api/libraries/{LIBRARY_ID}/playlists":
@@ -593,8 +692,12 @@ def make_handler(state: MockAbsState):
             m = re.match(r"^/api/authors/([^/]+)$", path)
             if m:
                 aid = m.group(1)
-                author_books = [book_to_library_item(b) for b in BOOKS if b["authorId"] == aid]
-                self._send_json({"id": aid, "name": "Author", "libraryItems": author_books})
+                author_books = [
+                    book_to_library_item(b) for b in BOOKS if b["authorId"] == aid
+                ]
+                self._send_json(
+                    {"id": aid, "name": "Author", "libraryItems": author_books}
+                )
                 return
 
             m = re.match(r"^/api/authors/([^/]+)/image$", path)
@@ -618,7 +721,10 @@ def make_handler(state: MockAbsState):
                 username = str(payload.get("username", ""))
                 password = str(payload.get("password", ""))
                 if username != "demo" or password != "demo":
-                    self._send_json({"error": "Invalid username or password"}, HTTPStatus.UNAUTHORIZED)
+                    self._send_json(
+                        {"error": "Invalid username or password"},
+                        HTTPStatus.UNAUTHORIZED,
+                    )
                     return
                 self._send_json(
                     {
@@ -653,14 +759,21 @@ def make_handler(state: MockAbsState):
                 self._send_json(
                     {
                         "user": {"username": "demo"},
-                        "serverSettings": {"version": "2.33.1-mock", "buildNumber": "1"},
+                        "serverSettings": {
+                            "version": "2.33.1-mock",
+                            "buildNumber": "1",
+                        },
                     }
                 )
                 return
 
             if path == "/api/items/batch/get":
                 ids = payload.get("libraryItemIds", [])
-                items = [book_to_library_item(BOOKS_BY_ID[i]) for i in ids if i in BOOKS_BY_ID]
+                items = [
+                    book_to_library_item(BOOKS_BY_ID[i])
+                    for i in ids
+                    if i in BOOKS_BY_ID
+                ]
                 self._send_json({"libraryItems": items})
                 return
 
@@ -675,7 +788,9 @@ def make_handler(state: MockAbsState):
                 with state.lock:
                     item_id = state.sessions.get(sid, BOOKS[0]["id"])
                 if "currentTime" in payload:
-                    state.update_progress(item_id, current_time=payload.get("currentTime"))
+                    state.update_progress(
+                        item_id, current_time=payload.get("currentTime")
+                    )
                 self._send_json({})
                 return
 
@@ -686,7 +801,9 @@ def make_handler(state: MockAbsState):
                     sid = str(sess.get("id", "local"))
                     item_id = sess.get("libraryItemId")
                     if item_id and "currentTime" in sess:
-                        state.update_progress(item_id, current_time=sess.get("currentTime"))
+                        state.update_progress(
+                            item_id, current_time=sess.get("currentTime")
+                        )
                     results.append({"id": sid, "success": True})
                 self._send_json({"results": results})
                 return
@@ -741,12 +858,20 @@ def run_selftest() -> None:
     t.start()
     base = f"http://127.0.0.1:{port}"
     try:
-        def req(method: str, path: str, body: dict | None = None, headers: dict | None = None):
+
+        def req(
+            method: str,
+            path: str,
+            body: dict | None = None,
+            headers: dict | None = None,
+        ):
             data = json.dumps(body).encode("utf-8") if body is not None else None
             hdrs = {"Content-Type": "application/json"}
             if headers:
                 hdrs.update(headers)
-            r = urllib.request.Request(base + path, data=data, headers=hdrs, method=method)
+            r = urllib.request.Request(
+                base + path, data=data, headers=hdrs, method=method
+            )
             try:
                 with urllib.request.urlopen(r, timeout=5) as resp:
                     return resp.status, resp.read(), dict(resp.headers)
@@ -763,39 +888,90 @@ def run_selftest() -> None:
         assert st == 200 and json.loads(raw)["user"]["accessToken"] == ACCESS_TOKEN
         st, raw, _ = req("GET", "/api/libraries")
         assert st == 200 and json.loads(raw)["libraries"][0]["id"] == LIBRARY_ID
-        st, raw, _ = req("GET", f"/api/libraries/{LIBRARY_ID}/items?limit=10&page=0&sort=media.metadata.title&desc=0")
-        assert st == 200 and len(json.loads(raw)["results"]) == 3
+        st, raw, _ = req(
+            "GET",
+            f"/api/libraries/{LIBRARY_ID}/items?limit=10&page=0&sort=media.metadata.title&desc=0",
+        )
+        library_items = json.loads(raw)["results"]
+        assert st == 200 and len(library_items) == 4
+        num_chapters = {
+            item["id"]: item["media"]["numChapters"] for item in library_items
+        }
+        assert num_chapters == {"book-1": 2, "book-2": 2, "book-3": 6, "book-4": 3}
         st, raw, _ = req("GET", "/api/items/book-1")
         detail = json.loads(raw)
-        assert st == 200 and len(detail["media"]["chapters"]) == 2 and detail["media"]["chapters"][1]["end"] == 300.0
+        assert (
+            st == 200
+            and len(detail["media"]["chapters"]) == 2
+            and detail["media"]["chapters"][1]["end"] == 300.0
+        )
+        st, raw, _ = req("GET", "/api/items/book-2")
+        book2_detail = json.loads(raw)
+        assert (
+            st == 200
+            and book2_detail["media"]["chapters"] == detail["media"]["chapters"]
+        )
         st, raw, _ = req("GET", "/api/items/book-3")
         pathological = json.loads(raw)["media"]["chapters"]
         assert st == 200 and len(pathological) == 6
-        assert pathological[1]["end"] < pathological[1]["start"]          # inverted span
+        assert pathological[1]["end"] < pathological[1]["start"]  # inverted span
         starts = [c["start"] for c in pathological]
-        assert starts != sorted(starts)                                  # unsorted
-        assert pathological[0]["end"] > pathological[2]["start"]          # overlap
-        assert pathological[3]["end"] == pathological[3]["start"]         # zero-length mark
-        assert len({c["id"] for c in pathological}) < len(pathological)   # duplicate id
-        assert pathological[-1]["end"] < AUDIO_DURATION_SEC               # short of the audio
+        assert starts != sorted(starts)  # unsorted
+        assert pathological[0]["end"] > pathological[2]["start"]  # overlap
+        assert pathological[3]["end"] == pathological[3]["start"]  # zero-length mark
+        assert len({c["id"] for c in pathological}) < len(pathological)  # duplicate id
+        assert pathological[-1]["end"] < AUDIO_DURATION_SEC  # short of the audio
+        st, raw, _ = req("GET", "/api/items/book-4")
+        gap_chapters = json.loads(raw)["media"]["chapters"]
+        assert st == 200 and [(c["start"], c["end"]) for c in gap_chapters] == [
+            (0.0, 90.0),
+            (130.0, 220.0),
+            (220.0, 300.0),
+        ]
         st, raw, _ = req("POST", "/api/items/book-1/play", {"deviceInfo": {}})
         sid = json.loads(raw)["id"]
         assert st == 200 and sid
-        st, _, _ = req("POST", f"/api/session/{sid}/sync", {"currentTime": 12.5, "timeListened": 5.0})
+        st, _, _ = req(
+            "POST",
+            f"/api/session/{sid}/sync",
+            {"currentTime": 12.5, "timeListened": 5.0},
+        )
         assert st == 200
         st, raw, _ = req("GET", "/api/me/progress/book-1")
         assert st == 200 and abs(json.loads(raw)["currentTime"] - 12.5) < 1e-6
         st, raw, _ = req("GET", "/api/items/book-1/cover")
         assert st == 200 and raw.startswith(b"\x89PNG")
         st, raw, hdrs = req("HEAD", "/api/items/book-1/file/file-book-1-main")
-        assert st == 200 and raw == b"" and int(hdrs["Content-Length"]) == len(WAV_BYTES)
-        st, raw, hdrs = req("GET", "/api/items/book-1/file/file-book-1-main", headers={"Range": "bytes=0-43"})
-        assert st == 206 and len(raw) == 44 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
-        st, raw, hdrs = req("GET", "/api/items/book-1/file/file-book-1-main", headers={"Range": "bytes=-16"})
-        assert st == 206 and len(raw) == 16 and hdrs["Content-Range"].endswith(f"/{len(WAV_BYTES)}")
-        st, _, _ = req("GET", "/api/items/book-1/file/file-book-1-main", headers={"Range": "bytes=999999999-"})
+        assert (
+            st == 200 and raw == b"" and int(hdrs["Content-Length"]) == len(WAV_BYTES)
+        )
+        st, raw, hdrs = req(
+            "GET",
+            "/api/items/book-1/file/file-book-1-main",
+            headers={"Range": "bytes=0-43"},
+        )
+        assert (
+            st == 206 and len(raw) == 44 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
+        )
+        st, raw, hdrs = req(
+            "GET",
+            "/api/items/book-1/file/file-book-1-main",
+            headers={"Range": "bytes=-16"},
+        )
+        assert (
+            st == 206
+            and len(raw) == 16
+            and hdrs["Content-Range"].endswith(f"/{len(WAV_BYTES)}")
+        )
+        st, _, _ = req(
+            "GET",
+            "/api/items/book-1/file/file-book-1-main",
+            headers={"Range": "bytes=999999999-"},
+        )
         assert st == 416
-        st, raw, _ = req("POST", "/api/me/item/book-1/bookmark", {"time": 12, "title": "Last Awake"})
+        st, raw, _ = req(
+            "POST", "/api/me/item/book-1/bookmark", {"time": 12, "title": "Last Awake"}
+        )
         assert st == 200 and json.loads(raw)["title"] == "Last Awake"
         st, _, _ = req("POST", "/__reset")
         assert st == 200
@@ -810,7 +986,9 @@ def run_selftest() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Local mock Audiobookshelf server for emulator UI/E2E tests")
+    parser = argparse.ArgumentParser(
+        description="Local mock Audiobookshelf server for emulator UI/E2E tests"
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--port-file", default="")

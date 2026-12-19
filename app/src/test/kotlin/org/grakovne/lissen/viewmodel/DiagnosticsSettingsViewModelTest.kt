@@ -1,31 +1,58 @@
 package org.grakovne.lissen.viewmodel
 
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.grakovne.lissen.logging.ExportResult
 import org.grakovne.lissen.logging.LissenLogProvider
+import org.grakovne.lissen.logging.LogExportManager
 import org.grakovne.lissen.persistence.preferences.DiagnosticsPreferences
+import org.grakovne.lissen.persistence.preferences.ExportFolder
 import org.grakovne.lissen.persistence.preferences.LissenConfigProvider
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.io.File
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DiagnosticsSettingsViewModelTest {
   private val diagnostics = mockk<DiagnosticsPreferences>(relaxed = true)
   private val logProvider = mockk<LissenLogProvider>(relaxed = true)
   private val configProvider = mockk<LissenConfigProvider>(relaxed = true)
+  private val exportManager = mockk<LogExportManager>(relaxed = true)
   private lateinit var viewModel: DiagnosticsSettingsViewModel
 
   @BeforeEach
   fun setup() {
+    Dispatchers.setMain(UnconfinedTestDispatcher())
     every { diagnostics.getAcraEnabled() } returns true
     every { diagnostics.isActivityLoggingEnabled() } returns true
+    every { diagnostics.getExportFolder() } returns null
+    every { diagnostics.exportFolderFlow() } returns emptyFlow()
+    every { diagnostics.isActiveSyncEnabled() } returns false
 
-    viewModel = DiagnosticsSettingsViewModel(diagnostics, logProvider, configProvider)
+    viewModel = DiagnosticsSettingsViewModel(diagnostics, logProvider, configProvider, exportManager)
+  }
+
+  @AfterEach
+  fun tearDown() {
+    Dispatchers.resetMain()
   }
 
   @Nested
@@ -69,6 +96,113 @@ class DiagnosticsSettingsViewModelTest {
 
       assertEquals(file, viewModel.provideLogArchive())
     }
+  }
+
+  @Nested
+  inner class ExportFolderSelection {
+    @Test
+    fun `selectExportFolder saves the folder and emits the name`() {
+      viewModel.selectExportFolder("content://tree/x", "Lissen logs")
+
+      assertEquals("Lissen logs", viewModel.exportFolderName.value)
+      assertEquals("content://tree/x", viewModel.exportFolderUri.value)
+      verify { diagnostics.saveExportFolder(ExportFolder(uri = "content://tree/x", name = "Lissen logs")) }
+    }
+
+    @Test
+    fun `clearExportFolder saves null and emits null`() {
+      viewModel.selectExportFolder("content://tree/x", "Lissen logs")
+
+      viewModel.clearExportFolder()
+
+      assertNull(viewModel.exportFolderName.value)
+      assertNull(viewModel.exportFolderUri.value)
+      verify { diagnostics.saveExportFolder(null) }
+    }
+
+    @Test
+    fun `init emits the stored folder name`() {
+      every { diagnostics.getExportFolder() } returns ExportFolder(uri = "content://tree/y", name = "Stored logs")
+
+      val restored = DiagnosticsSettingsViewModel(diagnostics, logProvider, configProvider, exportManager)
+
+      assertEquals("Stored logs", restored.exportFolderName.value)
+      assertEquals("content://tree/y", restored.exportFolderUri.value)
+    }
+
+    @Test
+    fun `a folder invalidated outside the viewmodel updates the flows`() {
+      val stored = MutableStateFlow<ExportFolder?>(ExportFolder(uri = "content://tree/z", name = "Drive logs"))
+      every { diagnostics.exportFolderFlow() } returns stored
+
+      val observed = DiagnosticsSettingsViewModel(diagnostics, logProvider, configProvider, exportManager)
+      assertEquals("Drive logs", observed.exportFolderName.value)
+
+      stored.value = null
+
+      assertNull(observed.exportFolderName.value)
+      assertNull(observed.exportFolderUri.value)
+    }
+  }
+
+  @Nested
+  inner class ActiveSync {
+    @Test
+    fun `setActiveSyncEnabled persists and emits`() {
+      viewModel.setActiveSyncEnabled(true)
+
+      assertTrue(viewModel.activeSyncEnabled.value)
+      verify { diagnostics.saveActiveSyncEnabled(true) }
+    }
+
+    @Test
+    fun `init emits the stored value`() {
+      every { diagnostics.isActiveSyncEnabled() } returns true
+
+      val restored = DiagnosticsSettingsViewModel(diagnostics, logProvider, configProvider, exportManager)
+
+      assertTrue(restored.activeSyncEnabled.value)
+    }
+  }
+
+  @Nested
+  inner class UploadNow {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `uploadNow publishes the export result and clearUploadState drops it`() =
+      runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+          coEvery { exportManager.export() } returns ExportResult.Success("bundle.zip")
+
+          viewModel.uploadNow()
+          advanceUntilIdle()
+
+          assertEquals(ExportResult.Success("bundle.zip"), viewModel.uploadState.value)
+
+          viewModel.clearUploadState()
+          assertNull(viewModel.uploadState.value)
+        } finally {
+          Dispatchers.resetMain()
+        }
+      }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `uploadNow publishes a failure instead of crashing when the export throws`() =
+      runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+          coEvery { exportManager.export() } throws IllegalStateException("provider exploded")
+
+          viewModel.uploadNow()
+          advanceUntilIdle()
+
+          assertTrue(viewModel.uploadState.value is ExportResult.Failure)
+        } finally {
+          Dispatchers.resetMain()
+        }
+      }
   }
 
   @Nested
