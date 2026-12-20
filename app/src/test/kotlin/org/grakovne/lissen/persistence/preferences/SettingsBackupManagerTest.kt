@@ -671,6 +671,19 @@ class SettingsBackupManagerTest {
     }
 
     @Test
+    fun `imports a newer backup that names an unknown library view type`() {
+      val newerJson =
+        """{"schemaVersion":1,"colorScheme":"DARK","libraryViewSettings":{"type":"SHELF"},"playbackSpeed":1.25}"""
+
+      val backup = moshi.adapter(SettingsBackup::class.java).fromJson(newerJson)!!
+
+      assertEquals(LibraryViewSettings(LibraryViewType.LIST), backup.libraryViewSettings)
+      preferences.importSettings(backup)
+      verify { editor.putString("preferred_color_scheme", "DARK") }
+      verify { editor.putFloat("preferred_playback_speed", 1.25f) }
+    }
+
+    @Test
     fun `skips sleep timer fade settings when absent`() {
       preferences.importSettings(SettingsBackup())
 
