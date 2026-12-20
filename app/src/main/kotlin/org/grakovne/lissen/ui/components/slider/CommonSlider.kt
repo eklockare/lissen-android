@@ -1,5 +1,6 @@
 package org.grakovne.lissen.ui.components.slider
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +80,17 @@ fun CommonSlider(
           segmentPixelWidth = segmentPixelWidth,
           centerPixel = centerPixel,
           barColor = colorScheme.onSurface,
-          formatIndex = { formatIndex(index) },
+          labeledIndexes = labeledIndexes,
+        )
+      }
+
+      Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+        SpeedSliderLabels(
+          indexes = minIndex..maxIndex,
+          currentValue = current,
+          segmentPixelWidth = segmentPixelWidth,
+          centerPixel = centerPixel,
+          formatIndex = formatIndex,
           labeledIndexes = labeledIndexes,
         )
       }
