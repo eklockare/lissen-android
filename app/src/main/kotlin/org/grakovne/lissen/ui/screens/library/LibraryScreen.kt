@@ -163,8 +163,8 @@ fun LibraryScreen(
   val expandedGroupId = groups.expanded.singleOrNull() ?: groupReveal.collapsingGroupId
   // One scan of the paging snapshot per change, instead of one per call site.
   val gridExpansion: GridExpansion? by
-    remember(library, expandedGroupId, columns, gridEnabled) {
-      derivedStateOf { library.gridExpansion(expandedGroupId, columns).takeIf { gridEnabled } }
+    remember(library, expandedGroupId, columns, gridEnabled, groups) {
+      derivedStateOf { library.gridExpansion(expandedGroupId, columns, groups).takeIf { gridEnabled } }
     }
 
   fun toggleGroup(

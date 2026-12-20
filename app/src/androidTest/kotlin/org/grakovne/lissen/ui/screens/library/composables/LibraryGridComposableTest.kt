@@ -1,6 +1,7 @@
 package org.grakovne.lissen.ui.screens.library.composables
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,10 +13,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,10 +30,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import io.mockk.mockk
 import io.mockk.verify
@@ -45,9 +53,12 @@ import org.grakovne.lissen.ui.navigation.AppNavigationService
 import org.grakovne.lissen.ui.screens.library.composables.placeholder.LibraryGridItemPlaceholderComposable
 import org.grakovne.lissen.viewmodel.LibraryGroupsState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
+import java.io.FileOutputStream
 
 class LibraryGridComposableTest {
   @get:Rule
@@ -68,6 +79,8 @@ class LibraryGridComposableTest {
     books: List<Book> = listOf(book("1"), book("2")),
     columns: Int = 3,
     animated: Boolean = false,
+    size: DpSize = DpSize(360.dp, 540.dp),
+    fontScale: Float = 1f,
     onBeforeToggle: (GroupRevealState) -> Unit = {},
   ): GroupRevealState {
     val pager = flowOf(PagingData.from(entries))
@@ -94,61 +107,63 @@ class LibraryGridComposableTest {
         groups = groups.copy(expanded = if (wasExpanded) emptySet() else setOf(id))
       }
 
-      LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
-        state = state,
-        modifier = Modifier.testTag("libraryGrid").width(360.dp).height(540.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(LibraryGridSpacing),
-      ) {
-        items(2, span = { GridItemSpan(maxLineSpan) }) {}
-        val expansion = library.gridExpansion(groups.expanded.singleOrNull() ?: reveal.collapsingGroupId, columns)
+      CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+        LazyVerticalGrid(
+          columns = GridCells.Fixed(columns),
+          state = state,
+          modifier = Modifier.testTag("libraryGrid").width(size.width).height(size.height),
+          contentPadding = PaddingValues(horizontal = 16.dp),
+          horizontalArrangement = Arrangement.spacedBy(LibraryGridSpacing),
+        ) {
+          items(2, span = { GridItemSpan(maxLineSpan) }) {}
+          val expansion = library.gridExpansion(groups.expanded.singleOrNull() ?: reveal.collapsingGroupId, columns, groups)
 
-        fun libraryEntries(
-          from: Int,
-          until: Int,
-        ) = items(count = until - from, key = { "library_item_${from + it}" }) { offset ->
-          val index = from + offset
-          when (val entry = library[index] ?: return@items) {
-            is LibraryEntry.BookEntry -> {
-              BookComposable(entry.book, imageLoader, navController, viewSettings = grid)
-            }
+          fun libraryEntries(
+            from: Int,
+            until: Int,
+          ) = items(count = until - from, key = { "library_item_${from + it}" }) { offset ->
+            val index = from + offset
+            when (val entry = library[index] ?: return@items) {
+              is LibraryEntry.BookEntry -> {
+                BookComposable(entry.book, imageLoader, navController, viewSettings = grid)
+              }
 
-            is LibraryEntry.SeriesEntry -> {
-              SeriesComposable(
-                series = entry,
-                expanded = entry.id in groups.expanded,
-                loading = false,
-                books = groups.books[entry.id].orEmpty(),
-                imageLoader = imageLoader,
-                navController = navController,
-                onToggle = { toggle(entry.id, index, expansion) },
-                onPrefetch = {},
-                viewSettings = grid,
-              )
-            }
+              is LibraryEntry.SeriesEntry -> {
+                SeriesComposable(
+                  series = entry,
+                  expanded = entry.id in groups.expanded,
+                  loading = false,
+                  books = groups.books[entry.id].orEmpty(),
+                  imageLoader = imageLoader,
+                  navController = navController,
+                  onToggle = { toggle(entry.id, index, expansion) },
+                  onPrefetch = {},
+                  viewSettings = grid,
+                )
+              }
 
-            is LibraryEntry.PlaylistEntry -> {
-              PlaylistComposable(
-                entry,
-                entry.id in groups.expanded,
-                imageLoader,
-                navController,
-                { toggle(entry.id, index, expansion) },
-                grid,
-              )
-            }
+              is LibraryEntry.PlaylistEntry -> {
+                PlaylistComposable(
+                  entry,
+                  entry.id in groups.expanded,
+                  imageLoader,
+                  navController,
+                  { toggle(entry.id, index, expansion) },
+                  grid,
+                )
+              }
 
-            else -> {
-              Unit
+              else -> {
+                Unit
+              }
             }
           }
-        }
 
-        libraryEntries(0, expansion?.rowEnd ?: library.itemCount)
-        expansion?.let {
-          expandedGroup(it, columns, groups, state, reveal, imageLoader, navController, onCollapse = { toggle(it.groupId, it.index, it) })
-          libraryEntries(it.rowEnd, library.itemCount)
+          libraryEntries(0, expansion?.rowEnd ?: library.itemCount)
+          expansion?.let {
+            expandedGroup(it, columns, groups, state, reveal, imageLoader, navController, onCollapse = { toggle(it.groupId, it.index, it) })
+            libraryEntries(it.rowEnd, library.itemCount)
+          }
         }
       }
     }
@@ -277,6 +292,52 @@ class LibraryGridComposableTest {
 
     assertEquals(original, tile.getUnclippedBoundsInRoot())
     composeRule.onNodeWithTag("bookItem_head1").assertIsDisplayed()
+  }
+
+  @Test
+  fun auditGridExpandedAndPinnedPortrait() {
+    auditGridExpandedAndPinned("14_grid_groupExpanded_pinned_portrait_font130", columns = 3, size = DpSize(360.dp, 540.dp))
+  }
+
+  @Test
+  fun auditGridExpandedAndPinnedLandscape() {
+    auditGridExpandedAndPinned("15_grid_groupExpanded_pinned_landscape_font130", columns = 5, size = DpSize(360.dp, 240.dp))
+  }
+
+  private fun auditGridExpandedAndPinned(
+    name: String,
+    columns: Int,
+    size: DpSize,
+  ) {
+    showGrid(
+      entries = listOf(before, series, after),
+      books = (1..12).map { book("deep$it") },
+      columns = columns,
+      size = size,
+      fontScale = 1.3f,
+    )
+    composeRule.onNodeWithTag("seriesItem_dune").performClick()
+    composeRule.waitForIdle()
+    repeat(3) {
+      composeRule.onNodeWithTag("libraryGrid").performTouchInput { swipeUp() }
+      composeRule.waitForIdle()
+    }
+    captureScreenshot(name)
+  }
+
+  private fun captureScreenshot(name: String) {
+    composeRule.waitForIdle()
+    Thread.sleep(250L)
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val bitmap = instrumentation.uiAutomation.takeScreenshot()
+    assertNotNull("uiAutomation.takeScreenshot() returned null for $name", bitmap)
+    val dir = File(instrumentation.targetContext.getExternalFilesDir("ui-audit"), "screenshots")
+    dir.mkdirs()
+    val outFile = File(dir, "$name.png")
+    FileOutputStream(outFile).use { stream ->
+      assertTrue("Failed to compress $name.png", bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, stream))
+    }
+    assertTrue("Screenshot $name.png missing or tiny (${outFile.length()} bytes)", outFile.exists() && outFile.length() > 1024L)
   }
 
   private fun height(tag: String) =

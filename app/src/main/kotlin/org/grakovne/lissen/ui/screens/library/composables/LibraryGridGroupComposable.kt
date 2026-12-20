@@ -52,11 +52,18 @@ data class GridExpansion(
   val index: Int,
   val column: Int,
   val rowEnd: Int,
-)
+  /** Lazy rows the expanded books take; each one is its own grid item. */
+  val rows: Int = 0,
+) {
+  /** Header plus one item per row plus the closing divider. */
+  val itemCount: Int
+    get() = rows + 2
+}
 
 fun LazyPagingItems<LibraryEntry>.gridExpansion(
   groupId: String?,
   columns: Int,
+  groups: LibraryGroupsState,
 ): GridExpansion? {
   groupId ?: return null
   // Found in the data, not remembered: a recreated screen keeps the expanded group but loses any remembered index.
@@ -64,7 +71,29 @@ fun LazyPagingItems<LibraryEntry>.gridExpansion(
   if (index < 0) return null
   val group = itemSnapshotList[index] ?: return null
   val column = index % columns
-  return GridExpansion(groupId, group, index, column, rowEnd = minOf(index - column + columns, itemCount))
+  val expansion = GridExpansion(groupId, group, index, column, rowEnd = minOf(index - column + columns, itemCount))
+  return expansion.copy(rows = expansion.rowCount(groups, columns))
+}
+
+/** How many lazy rows the books of this group take, counting the loader as one. */
+fun GridExpansion.rowCount(
+  groups: LibraryGroupsState,
+  columns: Int,
+): Int {
+  val count =
+    when (val group = group) {
+      is LibraryEntry.SeriesEntry,
+      is LibraryEntry.AuthorEntry,
+      is LibraryEntry.GenreEntry,
+      is LibraryEntry.NarratorEntry,
+      -> groups.books[groupId].orEmpty().size
+
+      is LibraryEntry.PlaylistEntry -> group.items.size
+
+      is LibraryEntry.BookEntry -> 0
+    }
+  if (count == 0) return if (groupId in groups.loading) 1 else 0
+  return (count + columns - 1) / columns
 }
 
 fun LazyGridScope.expandedGroup(
@@ -89,19 +118,29 @@ fun LazyGridScope.expandedGroup(
         columns = columns,
         pinned = pinned,
         onCollapse = {
-          state.scrollBackToGroup(expansion)
-          onCollapse()
+          // A second tap while the group is closing would re-open it: the toggle reads it as
+          // collapsed already. Only the tile can reopen it intentionally.
+          if (reveal.collapsingGroupId != expansion.groupId) {
+            state.scrollBackToGroup(expansion)
+            onCollapse()
+          }
         },
       )
     }
   }
 
-  item(key = expansion.itemsKey, span = { GridItemSpan(maxLineSpan) }) {
-    // animateContentSize covers books that arrive after the group has opened: the loader grows into them.
-    Column(Modifier.testTag("groupBooks_$id").reveal(reveal).animateContentSize()) {
-      ExpandedGroupItems(expansion, groups, columns, imageLoader, navController)
-      HorizontalDivider(Modifier.padding(vertical = 8.dp))
+  // One lazy item per row: a whole group in one item composes every cover, even off screen.
+  repeat(expansion.rows) { row ->
+    item(key = expansion.rowKey(row), span = { GridItemSpan(maxLineSpan) }) {
+      val tag = if (row == 0) Modifier.testTag("groupBooks_$id") else Modifier
+      Column(tag.reveal(reveal).animateContentSize()) {
+        ExpandedGroupRow(expansion, groups, columns, row, imageLoader, navController)
+      }
     }
+  }
+
+  item(key = expansion.dividerKey, span = { GridItemSpan(maxLineSpan) }) {
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
   }
 
   // Ends the sticky header at the group boundary.
@@ -127,27 +166,26 @@ fun LazyGridState.keepTileInPlace(
 ) {
   if (expansion == null || index < expansion.rowEnd) return
   val tile = layoutInfo.visibleItemsInfo.firstOrNull { it.key == tileKey } ?: return
-  requestScrollToItem(tile.index - expansion.itemKeys.size, -tile.offset.y)
+  requestScrollToItem(tile.index - expansion.itemCount, -tile.offset.y)
 }
 
 private val GridExpansion.headerKey: String
   get() = "group_header_$groupId"
 
-private val GridExpansion.itemsKey: String
-  get() = "group_items_$groupId"
+private fun GridExpansion.rowKey(row: Int): String = "group_row_${groupId}_$row"
+
+private val GridExpansion.dividerKey: String
+  get() = "group_divider_$groupId"
 
 private val GridExpansion.endKey: String
   get() = "group_end_$groupId"
 
-/** What [expandedGroup] adds to the grid, in order. */
-private val GridExpansion.itemKeys: List<String>
-  get() = listOf(headerKey, itemsKey, endKey)
-
 @Composable
-private fun ExpandedGroupItems(
+private fun ExpandedGroupRow(
   expansion: GridExpansion,
   groups: LibraryGroupsState,
   columns: Int,
+  row: Int,
   imageLoader: ImageLoader,
   navController: AppNavigationService,
 ) {
@@ -155,27 +193,32 @@ private fun ExpandedGroupItems(
   val loading = expansion.groupId in groups.loading
   val grid = LibraryViewSettings(type = LibraryViewType.GRID)
 
+  if (loading && books.isEmpty() && row == 0) {
+    GroupItems(loading = true, items = emptyList<Any>()) {}
+    return
+  }
+
   when (val group = expansion.group) {
     is LibraryEntry.SeriesEntry -> {
-      GridItems(loading, books, columns) { SeriesBooks(group, it, imageLoader, navController, grid) }
+      LibraryGridRows(columns) { SeriesBooks(group, books.row(row, columns), imageLoader, navController, grid) }
     }
 
     is LibraryEntry.AuthorEntry -> {
-      GridItems(loading, books, columns) {
-        GroupBooks(it, imageLoader, navController, LibraryGrouping.AUTHOR, grid)
+      LibraryGridRows(columns) {
+        GroupBooks(books.row(row, columns), imageLoader, navController, LibraryGrouping.AUTHOR, grid)
       }
     }
 
     is LibraryEntry.GenreEntry -> {
-      GridItems(loading, books, columns) { GroupBooks(it, imageLoader, navController, viewSettings = grid) }
+      LibraryGridRows(columns) { GroupBooks(books.row(row, columns), imageLoader, navController, viewSettings = grid) }
     }
 
     is LibraryEntry.NarratorEntry -> {
-      GridItems(loading, books, columns) { GroupBooks(it, imageLoader, navController, viewSettings = grid) }
+      LibraryGridRows(columns) { GroupBooks(books.row(row, columns), imageLoader, navController, viewSettings = grid) }
     }
 
     is LibraryEntry.PlaylistEntry -> {
-      GridItems(false, group.items, columns) { PlaylistItems(it, imageLoader, navController, grid) }
+      LibraryGridRows(columns) { PlaylistItems(group.items.row(row, columns), imageLoader, navController, grid) }
     }
 
     is LibraryEntry.BookEntry -> {
@@ -184,15 +227,10 @@ private fun ExpandedGroupItems(
   }
 }
 
-@Composable
-private fun <T> GridItems(
-  loading: Boolean,
-  items: List<T>,
+private fun <T> List<T>.row(
+  row: Int,
   columns: Int,
-  itemRows: @Composable (List<T>) -> Unit,
-) {
-  GroupItems(loading, items) { LibraryGridRows(columns) { itemRows(it) } }
-}
+): List<T> = drop(row * columns).take(columns)
 
 @Composable
 private fun ExpandedGroupHeader(
