@@ -74,7 +74,22 @@ class LogExportSchedulerTest {
       advanceUntilIdle()
 
       coVerify(exactly = 1) { manager.export() }
-      verify(exactly = 1) { preferences.saveLastExportAt(NOW) }
+    }
+
+  @Test
+  fun `a successful export does not overwrite the manager's timestamp`() =
+    runTest {
+      every { preferences.getExportFolder() } returns ExportFolder(uri = "content://tree/x", name = "Logs")
+      every { preferences.isActiveSyncEnabled() } returns true
+      every { preferences.getLastExportAt() } returns 0L
+      every { connectivity.isActiveNetworkMetered() } returns false
+      coEvery { manager.export() } returns ExportResult.Success("bundle.zip")
+      val scheduler = LogExportScheduler(manager, preferences, { NOW }, connectivity, this)
+
+      scheduler.onAppBackgrounded()
+      advanceUntilIdle()
+
+      verify(exactly = 0) { preferences.saveLastExportAt(any()) }
     }
 
   @Test
@@ -91,6 +106,40 @@ class LogExportSchedulerTest {
       advanceUntilIdle()
 
       verify { preferences.saveLastExportAt(NOW) }
+    }
+
+  @Test
+  fun `a busy export does not start the 6 h backoff`() =
+    runTest {
+      every { preferences.getExportFolder() } returns ExportFolder(uri = "content://tree/x", name = "Logs")
+      every { preferences.isActiveSyncEnabled() } returns true
+      every { preferences.getLastExportAt() } returns 0L
+      every { connectivity.isActiveNetworkMetered() } returns false
+      coEvery { manager.export() } returns ExportResult.Busy
+      val scheduler = LogExportScheduler(manager, preferences, { NOW }, connectivity, this)
+
+      scheduler.onAppBackgrounded()
+      advanceUntilIdle()
+
+      coVerify(exactly = 1) { manager.export() }
+      verify(exactly = 0) { preferences.saveLastExportAt(any()) }
+    }
+
+  @Test
+  fun `a failing backoff write is contained`() =
+    runTest {
+      every { preferences.getExportFolder() } returns ExportFolder(uri = "content://tree/x", name = "Logs")
+      every { preferences.isActiveSyncEnabled() } returns true
+      every { preferences.getLastExportAt() } returns 0L
+      every { connectivity.isActiveNetworkMetered() } returns false
+      coEvery { manager.export() } returns ExportResult.Failure("boom")
+      every { preferences.saveLastExportAt(any()) } throws IllegalStateException("preferences broken")
+      val scheduler = LogExportScheduler(manager, preferences, { NOW }, connectivity, this)
+
+      scheduler.onAppBackgrounded()
+      advanceUntilIdle()
+
+      coVerify(exactly = 1) { manager.export() }
     }
 
   @Test

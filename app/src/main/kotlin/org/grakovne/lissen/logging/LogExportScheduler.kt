@@ -65,7 +65,6 @@ class LogExportScheduler
 
     fun onAppBackgrounded() {
       val running = job?.isActive == true
-      if (running) return
       val now = nowMsProvider()
       val due =
         shouldSyncActive(
@@ -79,18 +78,27 @@ class LogExportScheduler
       if (!due) return
       job =
         scope.launch {
-          runCatching {
-            try {
-              manager.export()
-            } finally {
-              // every attempt backs off 6 h, a broken destination must not become a hot retry loop
-              preferences.saveLastExportAt(now)
+          try {
+            val result = manager.export()
+            // neither a manual upload already in flight nor a success (the manager stamps the
+            // real completion time) is an attempt: only the rest start the 6 h backoff, so a
+            // broken or empty destination cannot become a hot retry loop
+            if (result != ExportResult.Busy && result !is ExportResult.Success) {
+              recordAttempt(now)
             }
-          }.onFailure { ex ->
-            if (ex is CancellationException) throw ex
+          } catch (ex: CancellationException) {
+            throw ex
+          } catch (ex: Exception) {
+            // every failed attempt backs off 6 h
+            recordAttempt(now)
             // an unexpected provider or preferences exception must never crash the app
             Timber.w(ex, "Active sync export failed")
           }
         }
+    }
+
+    private fun recordAttempt(now: Long) {
+      runCatching { preferences.saveLastExportAt(now) }
+        .onFailure { Timber.w(it, "Unable to record the active sync attempt") }
     }
   }

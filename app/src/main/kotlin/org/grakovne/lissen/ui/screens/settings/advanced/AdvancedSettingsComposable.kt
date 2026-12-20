@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +41,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.grakovne.lissen.BuildConfig
 import org.grakovne.lissen.R
 import org.grakovne.lissen.common.restartApplication
@@ -72,6 +77,7 @@ fun AdvancedSettingsComposable(
 
   val context = LocalContext.current
   val resolver = context.contentResolver
+  val scope = rememberCoroutineScope()
   val exportFolderNoPermission = stringResource(R.string.export_folder_no_permission)
 
   LaunchedEffect(uploadState) {
@@ -102,8 +108,17 @@ fun AdvancedSettingsComposable(
         }.isSuccess
 
       if (granted) {
-        exportFolderUri?.takeIf { it != uri.toString() }?.let { releasePersistedGrant(resolver, Uri.parse(it)) }
-        viewModel.selectExportFolder(uri.toString(), treeDisplayName(resolver, uri))
+        val uriString = uri.toString()
+        val previous = exportFolderUri?.takeIf { it != uriString }
+        // save the destination before releasing the old grant: leaving the screen cancels the
+        // name lookup below, and the folder must still be usable
+        viewModel.selectExportFolder(uriString, uri.lastPathSegment.orEmpty())
+        previous?.let { releasePersistedGrant(resolver, Uri.parse(it)) }
+        // a remote provider answers the display-name query over a slow binder call
+        scope.launch {
+          val name = resolveTreeDisplayName(resolver, uri)
+          viewModel.updateExportFolderName(uriString, name)
+        }
       } else {
         Toast.makeText(context, exportFolderNoPermission, Toast.LENGTH_SHORT).show()
       }
@@ -246,6 +261,12 @@ private fun releasePersistedGrant(
     }
   if (released.isFailure) Timber.w(released.exceptionOrNull(), "Unable to release the export folder grant")
 }
+
+internal suspend fun resolveTreeDisplayName(
+  resolver: ContentResolver,
+  uri: Uri,
+  io: CoroutineDispatcher = Dispatchers.IO,
+): String = withContext(io) { treeDisplayName(resolver, uri) }
 
 private fun treeDisplayName(
   resolver: ContentResolver,

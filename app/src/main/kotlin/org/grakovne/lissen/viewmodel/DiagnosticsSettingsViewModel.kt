@@ -87,6 +87,16 @@ class DiagnosticsSettingsViewModel
       _exportFolderUri.value = null
     }
 
+    /** Applies a resolved display name only when the user has not picked another folder meanwhile. */
+    fun updateExportFolderName(
+      uri: String,
+      name: String,
+    ) {
+      // the persisted folder, not the cached flow: the export manager may have revoked it on IO
+      if (diagnostics.getExportFolder()?.uri != uri) return
+      diagnostics.saveExportFolder(ExportFolder(uri = uri, name = name))
+    }
+
     fun setActiveSyncEnabled(value: Boolean) {
       Timber.d("User action: setActiveSyncEnabled $value")
       _activeSyncEnabled.value = value
