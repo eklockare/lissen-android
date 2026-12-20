@@ -16,7 +16,14 @@ import java.util.concurrent.ConcurrentHashMap
  * ImageDecoder cannot map to a colour space (seen with "Apple Wide Color Sharing Profile"). BitmapFactory reads such
  * a profile as sRGB, so the check decodes with ImageDecoder, the way System UI does.
  */
-fun File.ensureSrgb(): File {
+fun File.ensureSrgb(): File = ensureSrgbOrNull() ?: this
+
+/**
+ * [ensureSrgb] that reports whether the file is safe to serve: null when the image cannot be
+ * re-encoded into sRGB, so the caller can fall back instead of handing incompatible artwork to
+ * System UI. The original file is always kept on disk.
+ */
+fun File.ensureSrgbOrNull(): File? {
   if (srgbKey() in knownSrgb) {
     return this
   }
@@ -25,9 +32,8 @@ fun File.ensureSrgb(): File {
   // equals() compares ids and names, so an ICC-parsed sRGB would never match the canonical instance.
   if (colorSpace?.isSrgb() != true) {
     Timber.d("Converting $name from ${colorSpace?.name ?: "an unknown colour space"} to sRGB")
-    runCatching { reencodeInSrgb() }
-      .onFailure { Timber.w(it, "Unable to convert $name to sRGB") }
-      .getOrElse { return this }
+    val converted = runCatching { reencodeInSrgb() }.onFailure { Timber.w(it, "Unable to convert $name to sRGB") }
+    if (converted.isFailure) return null
   }
 
   if (knownSrgb.size >= MAX_KNOWN_SRGB) knownSrgb.clear()
@@ -66,12 +72,16 @@ private fun File.reencodeInSrgb() {
   // Written aside and renamed over the original, so a reader never sees a half-written image.
   val temp = File.createTempFile("srgb_", null, parentFile)
   try {
-    temp.outputStream().use { output ->
-      when (bitmap.hasAlpha()) {
-        true -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-        false -> bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+    val encoded =
+      temp.outputStream().use { output ->
+        when (bitmap.hasAlpha()) {
+          true -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+          false -> bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+        }
       }
-    }
+    // compress() reports encoding failures by returning false, so never rename a failed write
+    // over the usable original.
+    check(encoded) { "Unable to encode $name" }
     check(temp.renameTo(this)) { "Unable to replace $name" }
   } finally {
     bitmap.recycle()
