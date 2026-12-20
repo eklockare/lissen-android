@@ -8,6 +8,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.ToJson
 import org.grakovne.lissen.domain.AmbientSoundMode
 import org.grakovne.lissen.domain.AudioOutputRoute
+import org.grakovne.lissen.domain.LibraryViewType
 import org.grakovne.lissen.domain.NetworkTransport
 import org.grakovne.lissen.domain.SmartSleepEventType
 import org.grakovne.lissen.domain.SmartSleepOutcomeType
@@ -55,4 +56,6 @@ val moshi: Moshi =
     .add(NetworkTransport::class.java, enumAdapterWithFallback(NetworkTransport.OTHER))
     .add(SmartSleepEventType::class.java, enumAdapterWithFallback(SmartSleepEventType.SURFACE_CLASSIFIED))
     .add(SmartSleepOutcomeType::class.java, enumAdapterWithFallback(SmartSleepOutcomeType.UNLABELED))
+    // a newer backup may name a view type this build does not know: keep the rest of the import
+    .add(LibraryViewType::class.java, enumAdapterWithFallback(LibraryViewType.LIST))
     .build()

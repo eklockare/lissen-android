@@ -9,6 +9,7 @@ import okhttp3.Request
 import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.common.copyTo
 import org.grakovne.lissen.content.cache.common.CHAPTER_FILE_OVERLAP_EPSILON
+import org.grakovne.lissen.content.cache.common.ensureSrgb
 import org.grakovne.lissen.content.cache.common.findRelatedFiles
 import org.grakovne.lissen.content.cache.common.withBlur
 import org.grakovne.lissen.content.cache.persistent.api.CachedBookRepository
@@ -325,7 +326,7 @@ class ContentCachingManager
             onSuccess = { cover ->
               try {
                 val blurred = cover.withBlur(context)
-                blurred.copyTo(file, overwrite = true)
+                blurred.copyTo(file, overwrite = true).ensureSrgb()
                 if (blurred != cover) blurred.delete()
                 cover.delete()
               } catch (ex: Exception) {
@@ -354,7 +355,7 @@ class ContentCachingManager
                   val dest = properties.provideAuthorImagePath(author.name)
                   dest.parentFile?.mkdirs()
                   val blurred = image.withBlur(context)
-                  blurred.copyTo(dest, overwrite = true)
+                  blurred.copyTo(dest, overwrite = true).ensureSrgb()
                   if (blurred != image) blurred.delete()
                   image.delete()
                 } catch (ex: Exception) {

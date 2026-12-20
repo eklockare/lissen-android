@@ -99,9 +99,9 @@ class CalculateChapterPositionTest {
     @Test
     fun `position near end of first chapter`() = assertCorrectIndexAndPosition(book, 99.5, 0, 99.5)
 
+    // was (1, -0.05): a boundary position now enters the next chapter at 0, never negative
     @Test
     fun `position at boundary of first chapter`() = assertCorrectIndexAndPosition(book, 99.95, 1, 0.0)
-    // was (1, -0.05): a boundary position now enters the next chapter at 0, never negative
 
     @Test
     fun `position exactly at chapter boundary`() = assertCorrectIndexAndPosition(book, 100.0, 1, 0.0)

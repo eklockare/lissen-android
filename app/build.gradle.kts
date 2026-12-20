@@ -6,7 +6,7 @@ plugins {
   alias(libs.plugins.compose.compiler)
   
   alias(libs.plugins.hilt.android)
-  id("org.jmailen.kotlinter") version "5.7.1"
+  id("org.jmailen.kotlinter") version "6.0.0"
   id("com.google.devtools.ksp")
   id("kotlin-parcelize")
 }
@@ -90,10 +90,10 @@ android {
     applicationId = "com.triplicatebio.lissen"
     minSdk = 28
     targetSdk = 37
-    val upstreamVersionCode = 11312
+    val upstreamVersionCode = 11314
     val forkPatch = 4
     versionCode = upstreamVersionCode * 100 + forkPatch
-    versionName = "1.13.12-smart.4"
+    versionName = "1.13.14-smart.4"
 
     manifestPlaceholders["oauthScheme"] = "lissensmart"
     buildConfigField("String", "OAUTH_SCHEME", "\"lissensmart\"")

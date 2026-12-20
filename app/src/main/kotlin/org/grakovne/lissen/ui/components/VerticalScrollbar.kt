@@ -28,6 +28,7 @@
 package org.grakovne.lissen.ui.components
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
@@ -101,19 +102,32 @@ fun Modifier.withScrollbar(
 ): Modifier =
   composed {
     val itemHeights = remember { mutableStateMapOf<Int, Int>() }
+    val rowKeys = remember { mutableMapOf<Int, Any?>() }
 
-    LaunchedEffect(totalItems) {
+    LaunchedEffect(totalItems, state.layoutInfo.maxSpan) {
       itemHeights.clear()
+      rowKeys.clear()
     }
 
     LaunchedEffect(state) {
       snapshotFlow { state.layoutInfo.visibleItemsInfo }
         .collect { visible ->
-          visible.forEach { item ->
-            if (itemHeights[item.index] != item.size.height) {
-              itemHeights[item.index] = item.size.height
+          visible
+            .filter { it.row >= 0 }
+            .groupBy { it.row }
+            .forEach { (row, items) ->
+              // The same row number holds different items after a column or expansion change:
+              // drop its cached height first or it inflates the estimated total size.
+              val key = items.minByOrNull { it.index }?.key
+              if (rowKeys[row] != key) {
+                rowKeys[row] = key
+                itemHeights.remove(row)
+              }
+              val height = items.maxOf { it.size.height }
+              if (itemHeights[row] != height) {
+                itemHeights[row] = height
+              }
             }
-          }
         }
     }
 
@@ -173,20 +187,40 @@ private fun DrawScope.drawScrollbar(
 ) {
   val layoutInfo = state.layoutInfo
   val visible = layoutInfo.visibleItemsInfo
+  // A pinned header is drawn at the top but belongs to an earlier row, and can report row -1:
+  // the origin comes from the first real row, located through the grid state.
+  val firstRow = visible.map { it.row }.filter { it >= 0 }.minOrNull() ?: 0
+  val firstOffset =
+    visible
+      .firstOrNull { it.index == state.firstVisibleItemIndex && it.row == firstRow }
+      ?.offset
+      ?.y ?: 0
+  val last = visible.maxByOrNull { it.index }
+
+  // The grid is measured in rows: the items not laid out yet are taken to fill whole rows.
+  val itemCount = totalItems?.plus(headerCount) ?: layoutInfo.totalItemsCount
+  val itemsBelow = (itemCount - 1 - (last?.index ?: 0)).coerceAtLeast(0)
+  val maxSpan = layoutInfo.maxSpan.coerceAtLeast(1)
+  val rowCount = (last?.row ?: 0) + 1 + (itemsBelow + maxSpan - 1) / maxSpan
 
   drawScrollbarImpl(
     atEnd = atEnd,
     viewportSize = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset,
-    visibleHeights = visible.map { it.index to it.size.height },
-    firstIndex = visible.firstOrNull()?.index ?: 0,
-    firstOffset = visible.firstOrNull()?.offset?.y ?: 0,
-    totalItemsCount = layoutInfo.totalItemsCount,
-    totalItems = totalItems,
-    headerCount = headerCount,
+    visibleHeights = visible.rowHeights().toList(),
+    firstIndex = firstRow,
+    firstOffset = firstOffset,
+    totalItemsCount = rowCount,
+    totalItems = null,
+    headerCount = 0,
     itemHeights = itemHeights,
     color = color,
   )
 }
+
+private fun List<LazyGridItemInfo>.rowHeights(): Map<Int, Int> =
+  filter { it.row >= 0 }
+    .groupBy { it.row }
+    .mapValues { (_, items) -> items.maxOf { it.size.height } }
 
 private fun DrawScope.drawScrollbarImpl(
   atEnd: Boolean,

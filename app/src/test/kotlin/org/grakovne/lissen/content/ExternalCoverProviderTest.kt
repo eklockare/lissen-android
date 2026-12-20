@@ -18,6 +18,7 @@ import io.mockk.verify
 import org.grakovne.lissen.R
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
+import org.grakovne.lissen.content.cache.common.ensureSrgbOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -46,6 +47,9 @@ class ExternalCoverProviderTest {
       mockk<LissenMediaProviderEntryPoint> {
         every { getLissenMediaProvider() } returns mediaProvider
       }
+
+    mockkStatic("org.grakovne.lissen.content.cache.common.ImageColorSpaceKt")
+    every { any<File>().ensureSrgbOrNull() } answers { firstArg() }
 
     provider = spyk(ExternalCoverProvider())
     every { provider.context } returns context
@@ -103,6 +107,40 @@ class ExternalCoverProviderTest {
     provider.openAssetFile(mockBookCoverUri("podcast-42"), "r")
 
     coVerify(exactly = 1) { mediaProvider.fetchBookCover("podcast-42") }
+  }
+
+  @Test
+  fun `brings a book cover to sRGB before serving it`(
+    @TempDir dir: File,
+  ) {
+    val coverFile = File(dir, "cover").apply { writeText("jpeg") }
+    coEvery { mediaProvider.fetchBookCover("book-1") } returns OperationResult.Success(coverFile)
+
+    mockkStatic(ParcelFileDescriptor::class)
+    every { ParcelFileDescriptor.open(any(), any()) } returns mockk()
+    mockkConstructor(AssetFileDescriptor::class)
+
+    provider.openAssetFile(mockBookCoverUri("book-1"), "r")
+
+    verify(exactly = 1) { coverFile.ensureSrgbOrNull() }
+  }
+
+  @Test
+  fun `serves the fallback cover when the artwork cannot be made sRGB`(
+    @TempDir dir: File,
+  ) {
+    val coverFile = File(dir, "cover").apply { writeText("jpeg") }
+    coEvery { mediaProvider.fetchBookCover("book-1") } returns OperationResult.Success(coverFile)
+    every { any<File>().ensureSrgbOrNull() } returns null
+    val fallback = mockk<AssetFileDescriptor>()
+    every { resources.openRawResourceFd(R.raw.cover_fallback_png) } returns fallback
+
+    mockkStatic(ParcelFileDescriptor::class)
+
+    val result = provider.openAssetFile(mockBookCoverUri("book-1"), "r")
+
+    assertSame(fallback, result)
+    verify(exactly = 0) { ParcelFileDescriptor.open(any<File>(), any<Int>()) }
   }
 
   private fun mockBookCoverUri(bookId: String): Uri =
