@@ -222,6 +222,7 @@ class ContentCachingIntegrationTest {
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
       server.enqueue(libraries())
+      server.enqueue(playlists())
 
       val states = manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
 
@@ -236,8 +237,9 @@ class ContentCachingIntegrationTest {
       assertEquals("/api/items/book/file/f1", server.takeRequest().url.encodedPath)
       assertEquals("/api/items/book/cover", server.takeRequest().url.encodedPath)
       assertEquals("/api/libraries", server.takeRequest().url.encodedPath)
+      assertEquals("/api/libraries/lib1/playlists", server.takeRequest().url.encodedPath)
 
-      coVerify { bookRepository.cacheBook(book, chapters, emptyList()) }
+      coVerify { bookRepository.cacheBook(book.copy(playlists = emptyList()), chapters, emptyList()) }
       coVerify { libraryRepository.cacheLibraries(listOf(Library("lib1", "Audio", LibraryType.LIBRARY))) }
     }
 
@@ -277,8 +279,9 @@ class ContentCachingIntegrationTest {
               "/api/items/book/file/f0" -> audio("bytes-f0")
               "/api/items/book/file/f1" -> audio("bytes-f1")
               "/api/items/book/cover" -> notFound()
+              "/api/libraries" -> libraries()
               "/api/libraries/lib1/playlists" -> playlists()
-              else -> libraries()
+              else -> notFound()
             }
         }
 
@@ -383,6 +386,7 @@ class ContentCachingIntegrationTest {
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
       server.enqueue(libraries())
+      server.enqueue(playlists())
       manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
 
       manager.dropCache(book, chapters.last())
@@ -407,8 +411,9 @@ class ContentCachingIntegrationTest {
           override fun dispatch(request: RecordedRequest): MockResponse =
             when (request.url.encodedPath) {
               "/api/items/book/cover" -> notFound()
+              "/api/libraries" -> libraries()
               "/api/libraries/lib1/playlists" -> playlists()
-              else -> libraries()
+              else -> notFound()
             }
         }
 
@@ -435,8 +440,9 @@ class ContentCachingIntegrationTest {
             when (request.url.encodedPath) {
               "/api/items/book/file/f1" -> audio("bytes-f1")
               "/api/items/book/cover" -> notFound()
+              "/api/libraries" -> libraries()
               "/api/libraries/lib1/playlists" -> playlists()
-              else -> libraries()
+              else -> notFound()
             }
         }
 
@@ -469,8 +475,9 @@ class ContentCachingIntegrationTest {
               "/api/items/book/file/f0" -> audio("bytes-f0")
               "/api/items/book/file/f1" -> audio("bytes-f1")
               "/api/items/book/cover" -> notFound()
+              "/api/libraries" -> libraries()
               "/api/libraries/lib1/playlists" -> playlists()
-              else -> libraries()
+              else -> notFound()
             }
         }
 

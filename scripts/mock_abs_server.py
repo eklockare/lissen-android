@@ -509,6 +509,7 @@ def make_handler(state: MockAbsState):
             if path == "/status":
                 self._send_json(
                     {
+                        "app": "audiobookshelf",
                         "isInit": True,
                         "language": "en-us",
                         "serverVersion": "2.33.1-mock",
@@ -541,7 +542,10 @@ def make_handler(state: MockAbsState):
 
             m = re.match(r"^/api/me/bookmarks/([^/]+)$", path)
             if m:
-                item_id = m.group(1)
+                item_id = urllib.parse.unquote(m.group(1))
+                if item_id not in BOOKS_BY_ID:
+                    self._send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+                    return
                 with state.lock:
                     item_bookmarks = [
                         dict(b)
@@ -990,6 +994,8 @@ def run_selftest() -> None:
         assert st == 200 and len(bms) == 1 and bms[0]["title"] == "Last Awake"
         st, raw, _ = req("GET", "/api/me/bookmarks/book-2")
         assert st == 200 and json.loads(raw)["bookmarks"] == []
+        st, _, _ = req("GET", "/api/me/bookmarks/nonexistent-book")
+        assert st == 404
         st, _, _ = req("POST", "/__reset")
         assert st == 200
         st, raw, _ = req("GET", "/api/me/progress/book-1")
