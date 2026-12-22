@@ -149,6 +149,7 @@ class PlaybackSynchronizationService
     private suspend fun refreshPausedProgress() {
       val item = syncState.value.item ?: return
       if (exoPlayer.isPlaying || exoPlayer.playWhenReady) return
+      if (exoPlayer.isAmbientMediaActive() || syncSuspendedForFlush) return
       val snapshot = currentPosition(item) ?: return
 
       val refreshed =
@@ -159,7 +160,15 @@ class PlaybackSynchronizationService
       val position = refreshed.progress?.currentTime?.takeIf { refreshed.id == item.id } ?: return
       if (position - snapshot.totalPosition <= PROGRESS_REFRESH_THRESHOLD_S) return
 
-      if (syncState.value.item?.id != item.id || exoPlayer.isPlaying || exoPlayer.playWhenReady) return
+      if (
+        syncState.value.item?.id != item.id ||
+        exoPlayer.isPlaying ||
+        exoPlayer.playWhenReady ||
+        exoPlayer.isAmbientMediaActive() ||
+        syncSuspendedForFlush
+      ) {
+        return
+      }
       if (currentPosition(item) != snapshot) return
 
       val target = PlaybackGeometry.resolveSeek(item, from = snapshot.totalPosition, to = position) ?: return
@@ -214,6 +223,8 @@ class PlaybackSynchronizationService
       syncSuspendedForFlush = true
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      refreshSeekTarget = null
+      refreshAdoptedPosition = null
     }
 
     private fun handleSyncEvent() {
@@ -247,6 +258,8 @@ class PlaybackSynchronizationService
       syncSuspendedForFlush = true
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      refreshSeekTarget = null
+      refreshAdoptedPosition = null
 
       if (item.chapters.isEmpty()) return
 

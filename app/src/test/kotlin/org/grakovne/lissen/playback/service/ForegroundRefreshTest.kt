@@ -37,6 +37,7 @@ import org.grakovne.lissen.playback.PlaybackFixtures.chapter
 import org.grakovne.lissen.playback.PlaybackFixtures.podcast
 import org.grakovne.lissen.playback.PlaybackFixtures.progress
 import org.grakovne.lissen.playback.service.PlaybackService.Companion.CHAPTER_START_MS
+import org.grakovne.lissen.playback.smart.AMBIENT_MEDIA_ID_PREFIX
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -382,6 +383,50 @@ class ForegroundRefreshTest {
     coVerify(exactly = 1) {
       mediaProvider.syncProgress(session, any(), 1, PlaybackProgress(32.0, 32.0), any())
     }
+  }
+
+  @Test
+  fun `an ambient tail active on the player is not refreshed`() {
+    val ambientItem =
+      MediaItem
+        .Builder()
+        .setMediaId("${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE")
+        .build()
+    every { player.currentMediaItem } returns ambientItem
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    coVerify(exactly = 0) { mediaProvider.fetchBookFromServer(any(), any()) }
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+  }
+
+  @Test
+  fun `a suspended sync for expiry seek is not refreshed`() {
+    service.suspendSyncForExpirySeek()
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    coVerify(exactly = 0) { mediaProvider.fetchBookFromServer(any(), any()) }
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+  }
+
+  @Test
+  fun `suspending sync for expiry cancels an in-flight foreground refresh`() {
+    val gate = CompletableDeferred<Unit>()
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } coAnswers {
+      gate.await()
+      OperationResult.Success(podcast(progress = progress(100.0)))
+    }
+
+    service.onForeground()
+    scheduler.runCurrent()
+    service.suspendSyncForExpirySeek()
+    gate.complete(Unit)
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 0) { player.seekTo(any(), any()) }
   }
 
   private fun engageByUserSeek() {
