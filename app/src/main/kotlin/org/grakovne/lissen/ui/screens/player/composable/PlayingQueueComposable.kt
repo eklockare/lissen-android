@@ -139,7 +139,11 @@ fun PlayingQueueComposable(
   val collapseFlingThreshold =
     remember { ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat() * 0.3 }
 
-  val listState = rememberLazyListState()
+  // QoLissen: opened with the chapters hidden in the player, the list starts at the playing chapter
+  val listState =
+    rememberLazyListState(
+      initialFirstVisibleItemIndex = if (playingQueueExpanded) (currentTrackIndex - 1).coerceAtLeast(0) else 0,
+    )
 
   val showScrollbar by remember {
     derivedStateOf {

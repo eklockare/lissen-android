@@ -45,6 +45,8 @@ fun TrackDetailsPlaceholderComposable(
   bookTitle: String,
   bookSubtitle: String?,
   modifier: Modifier = Modifier,
+  showCover: Boolean = coversShown(), // QoLissen
+  compact: Boolean = false, // QoLissen
 ) {
   val configuration = LocalConfiguration.current
   val maxImageHeight = configuration.screenHeightDp.dp * 0.33f
@@ -53,7 +55,7 @@ fun TrackDetailsPlaceholderComposable(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = modifier,
   ) {
-    if (coversShown()) { // QoLissen
+    if (showCover) {
       BookCoverPlaceholder(
         modifier =
           Modifier
@@ -66,12 +68,12 @@ fun TrackDetailsPlaceholderComposable(
 
     Text(
       text = bookTitle,
-      style = typography.headlineSmall,
+      style = if (compact) typography.titleMedium else typography.headlineSmall,
       fontWeight = FontWeight.SemiBold,
       color = colorScheme.onBackground,
       textAlign = TextAlign.Center,
       overflow = TextOverflow.Ellipsis,
-      maxLines = 2,
+      maxLines = if (compact) 1 else 2,
       modifier = Modifier.padding(horizontal = 16.dp),
     )
 

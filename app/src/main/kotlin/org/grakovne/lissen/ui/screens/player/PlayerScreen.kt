@@ -65,7 +65,11 @@ import androidx.lifecycle.withResumed
 import coil3.ImageLoader
 import io.github.rosgardius.qolissen.autoplay.FollowSeriesAutoplay
 import io.github.rosgardius.qolissen.covers.coversShown
+import io.github.rosgardius.qolissen.player.PlayerParts
 import io.github.rosgardius.qolissen.player.PlayerProgressLines
+import io.github.rosgardius.qolissen.player.PlayerWithoutChapters
+import io.github.rosgardius.qolissen.player.coverlessSpacing
+import io.github.rosgardius.qolissen.player.playerChaptersShown
 import io.github.rosgardius.qolissen.ui.Scaffold
 import org.grakovne.lissen.R
 import org.grakovne.lissen.content.ordering.ReorderPlanner
@@ -191,6 +195,9 @@ fun PlayerScreen(
 
   val sortable = isSortable(playingBook, preferredLibraryType)
 
+  // QoLissen: hidden, the chapters are shown only while opened with their button; a book without any says so
+  val queueShown = playerChaptersShown() || playingQueueExpanded || (isPlaybackReady && playingBook?.chapters.isNullOrEmpty())
+
   val screenTitle =
     when {
       playingQueueExpanded && twoPane.not() -> {
@@ -252,7 +259,7 @@ fun PlayerScreen(
     topBar = {
       TopAppBar(
         actions = {
-          val queueControlsVisible = playingQueueExpanded || twoPane
+          val queueControlsVisible = playingQueueExpanded || (twoPane && queueShown)
           val bookActionsVisible = playingQueueExpanded.not() || twoPane
 
           AnimatedContent(
@@ -377,7 +384,24 @@ fun PlayerScreen(
     },
     modifier = Modifier.systemBarsPadding(),
     content = { innerPadding ->
-      if (twoPane) {
+      if (queueShown.not()) { // QoLissen
+        PlayerWithoutChapters(
+          parts =
+            PlayerParts(
+              ready = isPlaybackReady,
+              book = playingBook,
+              title = bookTitle,
+              subtitle = bookSubtitle,
+              libraryType = libraryType,
+              seekTime = seekTime,
+              viewModel = playerViewModel,
+              imageLoader = imageLoader,
+              navigation = navController,
+            ),
+          wide = twoPane,
+          modifier = Modifier.testTag("playerScreen").padding(innerPadding),
+        )
+      } else if (twoPane) {
         Row(
           modifier =
             Modifier
@@ -436,6 +460,7 @@ fun PlayerScreen(
               libraryType = libraryType,
               seekTime = seekTime,
               navController = navController,
+              modifier = Modifier.coverlessSpacing(), // QoLissen
             )
           }
 

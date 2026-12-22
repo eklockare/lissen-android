@@ -71,6 +71,8 @@ fun TrackDetailsComposable(
   viewModel: PlayerViewModel,
   modifier: Modifier = Modifier,
   imageLoader: ImageLoader,
+  showCover: Boolean = coversShown(), // QoLissen
+  compact: Boolean = false, // QoLissen
 ) {
   val currentTrackIndex by viewModel.currentChapterIndex.collectAsState()
   val book by viewModel.book.collectAsState()
@@ -84,7 +86,7 @@ fun TrackDetailsComposable(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = modifier,
   ) {
-    if (coversShown()) { // QoLissen
+    if (showCover) {
       BookCover(
         book = book,
         imageLoader = imageLoader,
@@ -99,12 +101,12 @@ fun TrackDetailsComposable(
 
     Text(
       text = book?.title.orEmpty(),
-      style = typography.headlineSmall,
+      style = if (compact) typography.titleMedium else typography.headlineSmall,
       fontWeight = FontWeight.SemiBold,
       color = colorScheme.onBackground,
       textAlign = TextAlign.Center,
       overflow = TextOverflow.Ellipsis,
-      maxLines = 2,
+      maxLines = if (compact) 1 else 2,
       modifier =
         Modifier
           .fillMaxWidth()

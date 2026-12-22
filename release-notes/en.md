@@ -1,7 +1,11 @@
+## New
+- The list of chapters in the player can be hidden in Settings → Appearance: the cover and the controls take the whole screen, the chapters open with the Chapters button
+
 ## Changed
 - The widgets name the app in the list of widgets, and the app and the book to a screen reader
 - The speed, the timer, the seek intervals, the boosted volume, automatic downloads and auto-skip are set with standard sliders and the buttons Less and More: a screen reader can now change them
 - The arrows in the settings are no longer separate buttons: a screen reader does not stop on them. A section opens with a tap on its row, as before
+- With covers off, the player has more space around the title and the chapters
 
 ## Lissen 1.13.8 -> 1.14.0
 - The library can be shown as a grid of covers: Show library as → Grid in the quick settings of the library. A series opens under its row or on a separate screen, as set; a long press opens the same actions as in the list

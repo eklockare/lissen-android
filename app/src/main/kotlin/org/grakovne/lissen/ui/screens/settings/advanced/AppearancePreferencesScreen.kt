@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.rosgardius.qolissen.covers.CoverSettingsItem
 import io.github.rosgardius.qolissen.groups.GroupScreensSettingsItem
+import io.github.rosgardius.qolissen.player.PlayerChaptersSettingsItem
 import io.github.rosgardius.qolissen.player.PlayerProgressSettingsItems
 import io.github.rosgardius.qolissen.ui.Scaffold
 import org.grakovne.lissen.R
@@ -85,6 +86,7 @@ fun AppearancePreferencesScreen(onBack: () -> Unit) {
 
         GroupScreensSettingsItem()
         PlayerProgressSettingsItems()
+        PlayerChaptersSettingsItem()
         CoverSettingsItem()
       }
     }
