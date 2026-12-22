@@ -5,7 +5,8 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.Cacheable
 import org.grakovne.lissen.channel.audiobookshelf.common.model.MediaProgressResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarkRequest
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksItemResponse
-import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.ConnectionInfoResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.ServerStatusResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
@@ -58,20 +59,27 @@ interface AudiobookshelfApiClient {
   @GET("api/libraries/{libraryId}/personalized")
   suspend fun fetchPersonalizedFeed(
     @Path("libraryId") libraryId: String,
+    @Tag cacheable: Cacheable = Cacheable(),
   ): Response<List<PersonalizedFeedResponse>>
 
   @GET("api/me/progress/{itemId}")
   suspend fun fetchLibraryItemProgress(
     @Path("itemId") itemId: String,
+    @Tag cacheable: Cacheable = Cacheable(),
   ): Response<MediaProgressResponse>
 
-  @POST("api/authorize")
-  suspend fun fetchConnectionInfo(): Response<ConnectionInfoResponse>
+  @GET("status")
+  suspend fun fetchServerStatus(): Response<ServerStatusResponse>
 
   @GET("api/me")
   suspend fun fetchUserState(
     @Tag cacheable: Cacheable = Cacheable(),
   ): Response<UserStateResponse>
+
+  @GET("api/me/bookmarks/{libraryItemId}")
+  suspend fun fetchBookmarksForItem(
+    @Path("libraryItemId") libraryItemId: String,
+  ): Response<BookmarksResponse>
 
   @POST("api/me/item/{libraryItemId}/bookmark")
   suspend fun createBookmarks(

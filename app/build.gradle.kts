@@ -77,7 +77,7 @@ android {
   // Bundle the exported Room schemas into the androidTest APK so MigrationTestHelper can load them.
   sourceSets {
     getByName("androidTest") {
-      assets.srcDirs(files("$projectDir/schemas"))
+      assets.directories.add("$projectDir/schemas")
     }
   }
 
@@ -90,10 +90,10 @@ android {
     applicationId = "com.triplicatebio.lissen"
     minSdk = 28
     targetSdk = 37
-    val upstreamVersionCode = 11314
+    val upstreamVersionCode = 11401
     val forkPatch = 5
     versionCode = upstreamVersionCode * 100 + forkPatch
-    versionName = "1.13.14-smart.5"
+    versionName = "1.14.1-smart.5"
 
     manifestPlaceholders["oauthScheme"] = "lissensmart"
     buildConfigField("String", "OAUTH_SCHEME", "\"lissensmart\"")
@@ -187,7 +187,6 @@ dependencies {
   implementation(libs.material)
   
   implementation(libs.androidx.media3.ffmpeg.decoder)
-  implementation(libs.androidx.material)
   implementation(libs.compose.shimmer.android)
   
   implementation(libs.retrofit)

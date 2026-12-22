@@ -28,7 +28,6 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.library.AudioBooksh
 import org.grakovne.lissen.channel.audiobookshelf.common.client.AudiobookshelfApiClient
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarkItemResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarksResponseConverter
-import org.grakovne.lissen.channel.audiobookshelf.common.converter.ConnectionInfoResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryAuthorsResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryListResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryNarratorsResponseConverter
@@ -181,7 +180,6 @@ class ContentCachingIntegrationTest {
         sessionResponseConverter = PlaybackSessionResponseConverter(),
         libraryListResponseConverter = LibraryListResponseConverter(),
         libraryResponseConverter = LibraryResponseConverter(),
-        connectionInfoResponseConverter = ConnectionInfoResponseConverter(),
         bookmarksResponseConverter = BookmarksResponseConverter(BookmarkItemResponseConverter()),
         bookmarkItemResponseConverter = BookmarkItemResponseConverter(),
         offlineSessionRequestConverter = OfflineSessionRequestConverter(),
@@ -254,11 +252,12 @@ class ContentCachingIntegrationTest {
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
       server.enqueue(libraries())
+      server.enqueue(playlists())
 
       val states = manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
 
       assertEquals(CacheState(CacheStatus.Completed), states.last())
-      assertEquals(3, server.requestCount)
+      assertEquals(4, server.requestCount)
       assertEquals("bytes-f0", alreadyThere.readText())
       assertEquals("bytes-f1", properties.provideMediaCachePatch("book", "f1").readText())
     }
@@ -278,6 +277,7 @@ class ContentCachingIntegrationTest {
               "/api/items/book/file/f0" -> audio("bytes-f0")
               "/api/items/book/file/f1" -> audio("bytes-f1")
               "/api/items/book/cover" -> notFound()
+              "/api/libraries/lib1/playlists" -> playlists()
               else -> libraries()
             }
         }
@@ -288,7 +288,7 @@ class ContentCachingIntegrationTest {
       assertEquals("already-cached", properties.provideMediaCachePatch("book", "f0").readText())
       assertEquals("bytes-f1", properties.provideMediaCachePatch("book", "f1").readText())
       assertEquals(
-        listOf("/api/items/book/file/f1", "/api/items/book/cover", "/api/libraries"),
+        listOf("/api/items/book/file/f1", "/api/items/book/cover", "/api/libraries", "/api/libraries/lib1/playlists"),
         List(server.requestCount) { server.takeRequest().url.encodedPath },
       )
     }
@@ -322,6 +322,7 @@ class ContentCachingIntegrationTest {
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
       server.enqueue(libraries())
+      server.enqueue(playlists())
 
       val reordered =
         book.copy(
@@ -336,7 +337,7 @@ class ContentCachingIntegrationTest {
       val states = manager.cacheMediaItem(reordered, AllItemsDownloadOption, channel, 0.0).toList()
 
       assertEquals(CacheState(CacheStatus.Completed), states.last())
-      assertEquals(3, server.requestCount)
+      assertEquals(4, server.requestCount)
       assertEquals("bytes-f0", alreadyThere.readText())
       assertEquals("bytes-f1", properties.provideMediaCachePatch("book", "f1").readText())
     }
@@ -406,6 +407,7 @@ class ContentCachingIntegrationTest {
           override fun dispatch(request: RecordedRequest): MockResponse =
             when (request.url.encodedPath) {
               "/api/items/book/cover" -> notFound()
+              "/api/libraries/lib1/playlists" -> playlists()
               else -> libraries()
             }
         }
@@ -414,7 +416,7 @@ class ContentCachingIntegrationTest {
 
       assertEquals(CacheState(CacheStatus.Completed), states.last())
       assertEquals(
-        listOf("/api/items/book/cover", "/api/libraries"),
+        listOf("/api/items/book/cover", "/api/libraries", "/api/libraries/lib1/playlists"),
         List(server.requestCount) { server.takeRequest().url.encodedPath },
       )
     }
@@ -433,6 +435,7 @@ class ContentCachingIntegrationTest {
             when (request.url.encodedPath) {
               "/api/items/book/file/f1" -> audio("bytes-f1")
               "/api/items/book/cover" -> notFound()
+              "/api/libraries/lib1/playlists" -> playlists()
               else -> libraries()
             }
         }
@@ -466,6 +469,7 @@ class ContentCachingIntegrationTest {
               "/api/items/book/file/f0" -> audio("bytes-f0")
               "/api/items/book/file/f1" -> audio("bytes-f1")
               "/api/items/book/cover" -> notFound()
+              "/api/libraries/lib1/playlists" -> playlists()
               else -> libraries()
             }
         }
@@ -490,6 +494,14 @@ class ContentCachingIntegrationTest {
       .Builder()
       .code(200)
       .body("""{"libraries":[{"id":"lib1","name":"Audio","mediaType":"book","displayOrder":1}]}""")
+      .addHeader("Content-Type", "application/json")
+      .build()
+
+  private fun playlists() =
+    MockResponse
+      .Builder()
+      .code(200)
+      .body("""{"results":[]}""")
       .addHeader("Content-Type", "application/json")
       .build()
 

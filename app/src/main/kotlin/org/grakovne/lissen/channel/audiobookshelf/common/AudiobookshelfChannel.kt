@@ -2,6 +2,8 @@ package org.grakovne.lissen.channel.audiobookshelf.common
 
 import android.net.Uri
 import androidx.core.net.toUri
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import org.grakovne.lissen.BuildConfig
 import org.grakovne.lissen.channel.audiobookshelf.AudiobookshelfHostProvider
@@ -10,7 +12,6 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.AudioBookshelfRepos
 import org.grakovne.lissen.channel.audiobookshelf.common.api.AudioBookshelfSyncService
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarkItemResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarksResponseConverter
-import org.grakovne.lissen.channel.audiobookshelf.common.converter.ConnectionInfoResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryListResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryPlaylistsResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryResponseConverter
@@ -21,7 +22,6 @@ import org.grakovne.lissen.channel.audiobookshelf.common.converter.RecentListeni
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.DeviceInfo
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.LocalSessionSyncRequest
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.PlaybackStartRequest
-import org.grakovne.lissen.channel.common.ConnectionInfo
 import org.grakovne.lissen.channel.common.MediaChannel
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
@@ -48,7 +48,6 @@ abstract class AudiobookshelfChannel(
   private val libraryListResponseConverter: LibraryListResponseConverter,
   private val libraryResponseConverter: LibraryResponseConverter,
   private val recentBookResponseConverter: RecentListeningResponseConverter,
-  private val connectionInfoResponseConverter: ConnectionInfoResponseConverter,
   private val bookmarksResponseConverter: BookmarksResponseConverter,
   private val bookmarkItemResponseConverter: BookmarkItemResponseConverter,
   private val offlineSessionRequestConverter: OfflineSessionRequestConverter,
@@ -126,7 +125,7 @@ abstract class AudiobookshelfChannel(
       .fetchLibraryPlaylists(libraryId)
       .map { libraryPlaylistsResponseConverter.apply(it, pageSize, pageNumber) }
 
-  protected suspend fun fetchItemPlaylists(
+  override suspend fun fetchItemPlaylists(
     libraryId: String,
     itemId: String,
   ): List<BookPlaylist>? =
@@ -143,38 +142,34 @@ abstract class AudiobookshelfChannel(
       ?.let { OperationResult.Success(it) }
       ?: OperationResult.Error(OperationError.InternalError)
 
-  override suspend fun fetchRecentListenedBooks(libraryId: String): OperationResult<List<RecentBook>> {
-    val progress: Map<String, Pair<Long, Double>> =
-      dataRepository
-        .fetchUserInfoResponse()
-        .fold(
-          onSuccess = {
-            it
-              .mediaProgress
-              ?.groupBy { item -> item.libraryItemId }
-              ?.map { (item, value) -> item to value.maxBy { progress -> progress.lastUpdate } }
-              ?.associate { (item, progress) -> item to (progress.lastUpdate to progress.progress) }
-              ?: emptyMap()
-          },
-          onFailure = { emptyMap() },
-        )
+  override suspend fun fetchRecentListenedBooks(libraryId: String): OperationResult<List<RecentBook>> =
+    coroutineScope {
+      val progress =
+        async {
+          dataRepository
+            .fetchUserInfoResponse()
+            .fold(
+              onSuccess = {
+                it
+                  .mediaProgress
+                  ?.groupBy { item -> item.libraryItemId }
+                  ?.map { (item, value) -> item to value.maxBy { progress -> progress.lastUpdate } }
+                  ?.associate { (item, progress) -> item to (progress.lastUpdate to progress.progress) }
+                  ?: emptyMap()
+              },
+              onFailure = { emptyMap<String, Pair<Long, Double>>() },
+            )
+        }
 
-    return dataRepository
-      .fetchPersonalizedFeed(libraryId)
-      .map { recentBookResponseConverter.apply(it, progress) }
-  }
+      dataRepository
+        .fetchPersonalizedFeed(libraryId)
+        .map { recentBookResponseConverter.apply(it, progress.await()) }
+    }
 
   override suspend fun fetchBookmarks(libraryItemId: String): OperationResult<List<Bookmark>> =
     dataRepository
-      .fetchBookmarks()
-      .map { result ->
-        result.copy(
-          bookmarks =
-            result
-              .bookmarks
-              .filter { it.libraryItemId == libraryItemId },
-        )
-      }.map { bookmarksResponseConverter.apply(response = it, syncState = BookmarkSyncState.SYNCED) }
+      .fetchBookmarks(libraryItemId)
+      .map { bookmarksResponseConverter.apply(response = it, syncState = BookmarkSyncState.SYNCED) }
 
   override suspend fun dropBookmark(bookmark: Bookmark): OperationResult<Unit> = dataRepository.dropBookmark(bookmark)
 
@@ -183,10 +178,10 @@ abstract class AudiobookshelfChannel(
       .createBookmarks(request = request)
       .map { bookmarkItemResponseConverter.apply(item = it, syncState = BookmarkSyncState.SYNCED) }
 
-  override suspend fun fetchConnectionInfo(): OperationResult<ConnectionInfo> =
+  override suspend fun fetchServerVersion(): OperationResult<String?> =
     dataRepository
-      .fetchConnectionInfo()
-      .map { connectionInfoResponseConverter.apply(it) }
+      .fetchServerStatus()
+      .map { it.serverVersion }
 
   protected fun getClientName() = "Lissen App ${BuildConfig.VERSION_NAME}"
 
