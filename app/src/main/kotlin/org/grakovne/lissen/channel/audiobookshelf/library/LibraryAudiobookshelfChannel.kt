@@ -250,13 +250,29 @@ class LibraryAudiobookshelfChannel
     // does not download the whole search response again. searchBooks always fetches fresh,
     // so this never serves stale primaries; only the small author id/name list is retained.
     private val searchCacheLock = Any()
-
-    @Volatile
     private var cachedSearchAuthors: CachedSearchAuthors? = null
 
+    private data class SearchAuthorsKey(
+      val hostUrl: String?,
+      val libraryId: String,
+      val query: String,
+      val limit: Int,
+    )
+
     private data class CachedSearchAuthors(
-      val key: Triple<String, String, Int>,
+      val key: SearchAuthorsKey,
       val authors: List<org.grakovne.lissen.channel.audiobookshelf.library.model.LibrarySearchAuthorResponse>,
+    )
+
+    private fun searchAuthorsKey(
+      libraryId: String,
+      query: String,
+      limit: Int,
+    ) = SearchAuthorsKey(
+      hostUrl = (fetchConnectionHost() as? Success)?.data?.url,
+      libraryId = libraryId,
+      query = query,
+      limit = limit,
     )
 
     // Only the book and series sections; author matches are a second, deferred page.
@@ -269,41 +285,49 @@ class LibraryAudiobookshelfChannel
     ): OperationResult<List<Book>> =
       dataRepository
         .searchBooks(libraryId, query, limit)
-        .flatMap { response ->
-          synchronized(searchCacheLock) {
-            cachedSearchAuthors = CachedSearchAuthors(Triple(libraryId, query, limit), response.authors)
-          }
-
-          val titleItems = response.book.map { it.libraryItem }
-          val titleIds = titleItems.map { it.id }.toSet()
-          val seriesItems =
-            response.series
-              .flatMap { it.books }
-              .distinctBy { it.id }
-              .filter { it.id !in titleIds }
-
-          val fullSeriesItems =
-            when (seriesItems.isEmpty()) {
-              true -> {
-                emptyList()
-              }
-
-              false -> {
-                dataRepository
-                  .fetchLibraryItemsBatch(seriesItems.map { it.id })
-                  .fold(
-                    onSuccess = { it.libraryItems },
-                    onFailure = { seriesItems },
-                  )
-              }
+        .foldAsync(
+          onSuccess = { response ->
+            synchronized(searchCacheLock) {
+              cachedSearchAuthors = CachedSearchAuthors(searchAuthorsKey(libraryId, query, limit), response.authors)
             }
 
-          Success(
-            librarySearchItemsConverter
-              .apply(titleItems + fullSeriesItems)
-              .sortedSearchResults(),
-          )
-        }
+            val titleItems = response.book.map { it.libraryItem }
+            val titleIds = titleItems.map { it.id }.toSet()
+            val seriesItems =
+              response.series
+                .flatMap { it.books }
+                .distinctBy { it.id }
+                .filter { it.id !in titleIds }
+
+            val fullSeriesItems =
+              when (seriesItems.isEmpty()) {
+                true -> {
+                  emptyList()
+                }
+
+                false -> {
+                  dataRepository
+                    .fetchLibraryItemsBatch(seriesItems.map { it.id })
+                    .fold(
+                      onSuccess = { it.libraryItems },
+                      onFailure = { seriesItems },
+                    )
+                }
+              }
+
+            Success(
+              librarySearchItemsConverter
+                .apply(titleItems + fullSeriesItems)
+                .sortedSearchResults(),
+            )
+          },
+          onFailure = { error ->
+            synchronized(searchCacheLock) {
+              cachedSearchAuthors = null
+            }
+            OperationResult.Error(error.code, error.message)
+          },
+        )
 
     override suspend fun searchBooksByAuthors(
       libraryId: String,
@@ -311,7 +335,7 @@ class LibraryAudiobookshelfChannel
       limit: Int,
       excludeIds: Set<String>,
     ): OperationResult<List<Book>> {
-      val key = Triple(libraryId, query, limit)
+      val key = searchAuthorsKey(libraryId, query, limit)
       val cachedAuthors =
         synchronized(searchCacheLock) { cachedSearchAuthors?.takeIf { it.key == key }?.authors }
 

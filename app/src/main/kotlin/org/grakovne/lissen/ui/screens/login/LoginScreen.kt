@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -93,8 +93,15 @@ fun LoginScreen(
 
   var showPassword by remember { mutableStateOf(false) }
 
-  val passwordState = rememberTextFieldState(password)
+  val passwordState = remember { TextFieldState(password) }
   val lastReportedPassword = remember { mutableStateOf(password) }
+
+  LaunchedEffect(password) {
+    if (password != passwordState.text.toString()) {
+      lastReportedPassword.value = password
+      passwordState.edit { replace(0, length, password) }
+    }
+  }
 
   LaunchedEffect(passwordState) {
     snapshotFlow { passwordState.text.toString() }
@@ -265,7 +272,10 @@ fun LoginScreen(
                   .padding(top = 32.dp),
             ) {
               Button(
-                onClick = { withNetworkPermission { viewModel.login() } },
+                onClick = {
+                  viewModel.setPassword(passwordState.text.toString())
+                  withNetworkPermission { viewModel.login() }
+                },
                 modifier =
                   Modifier
                     .weight(1f)

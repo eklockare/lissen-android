@@ -153,7 +153,8 @@ fun CachedItemsSettingsScreen(
       PullToRefreshDefaults.Indicator(
         isRefreshing = pullRefreshing,
         state = pullRefreshState,
-        containerColor = colorScheme.background,
+        containerColor = colorScheme.surfaceContainer,
+        color = colorScheme.primary,
         modifier = Modifier.align(Alignment.TopCenter),
       )
     }

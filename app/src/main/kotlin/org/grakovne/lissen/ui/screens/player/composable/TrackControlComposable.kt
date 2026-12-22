@@ -99,6 +99,7 @@ fun TrackControlComposable(
           .padding(horizontal = 10.dp),
     ) {
       val sliderRange = 0f..safeSliderDuration(currentTrackDuration)
+      LaunchedEffect(sliderRange) { isDragging = false }
       val sliderState = remember(sliderRange) { SliderState(trackRange = sliderRange) }
       sliderState.value = sliderPosition.toFloat()
       val sliderColors =
