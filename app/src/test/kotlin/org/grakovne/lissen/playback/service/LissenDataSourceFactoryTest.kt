@@ -15,6 +15,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.RequestHeadersProvi
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.content.LissenMediaProvider
+import org.grakovne.lissen.domain.connection.ServerRequestHeader
 import org.grakovne.lissen.persistence.preferences.ConnectionPreferences
 import org.grakovne.lissen.persistence.preferences.SessionPreferences
 import org.junit.jupiter.api.AfterEach
@@ -251,6 +252,45 @@ class LissenDataSourceFactoryTest {
         factory.createDataSource()
 
         every { connection.getSslBypass() } returns true
+        factory.createDataSource()
+
+        verify(exactly = 2) { anyConstructed<OkHttpDataSource.Factory>().setDefaultRequestProperties(any()) }
+        verify(exactly = 2) { anyConstructed<CacheDataSource.Factory>().setCache(any()) }
+      }
+
+    @Test
+    fun `data source factories are reused when headers have the same values with fresh UUIDs`() =
+      runBlocking {
+        every { connection.getSslBypass() } returns false
+        every { connection.getClientCertAlias() } returns null
+        every { requestHeadersProvider.fetchRequestHeaders() } answers {
+          listOf(ServerRequestHeader("User-Agent", "Lissen"))
+        }
+        mockDataSourceFactories()
+
+        val factory = factory()
+        factory.createDataSource()
+        factory.createDataSource()
+
+        verify(exactly = 1) { anyConstructed<OkHttpDataSource.Factory>().setDefaultRequestProperties(any()) }
+        verify(exactly = 1) { anyConstructed<CacheDataSource.Factory>().setCache(any()) }
+      }
+
+    @Test
+    fun `data source factories are rebuilt when a header value changes`() =
+      runBlocking {
+        every { connection.getSslBypass() } returns false
+        every { connection.getClientCertAlias() } returns null
+        var ua = "Lissen/1"
+        every { requestHeadersProvider.fetchRequestHeaders() } answers {
+          listOf(ServerRequestHeader("User-Agent", ua))
+        }
+        mockDataSourceFactories()
+
+        val factory = factory()
+        factory.createDataSource()
+
+        ua = "Lissen/2"
         factory.createDataSource()
 
         verify(exactly = 2) { anyConstructed<OkHttpDataSource.Factory>().setDefaultRequestProperties(any()) }

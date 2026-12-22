@@ -32,7 +32,7 @@ class LissenDataSourceFactory(
   private data class UpstreamConfig(
     val bypassSsl: Boolean,
     val clientCertAlias: String?,
-    val requestHeaders: List<ServerRequestHeader>,
+    val requestHeaders: List<Pair<String, String>>,
   )
 
   private data class Factories(
@@ -44,31 +44,34 @@ class LissenDataSourceFactory(
 
   private var factories: Factories? = null
 
-  private fun currentFactories(): Factories {
-    val config =
-      UpstreamConfig(
-        bypassSsl = connection.getSslBypass(),
-        clientCertAlias = connection.getClientCertAlias(),
-        requestHeaders = requestHeadersProvider.fetchRequestHeaders(),
-      )
-
+  private fun currentFactories(): Factories =
     synchronized(factoriesLock) {
+      val rawHeaders = requestHeadersProvider.fetchRequestHeaders()
+      val config =
+        UpstreamConfig(
+          bypassSsl = connection.getSslBypass(),
+          clientCertAlias = connection.getClientCertAlias(),
+          requestHeaders = rawHeaders.map { it.name to it.value },
+        )
+
       factories
         ?.takeIf { it.config == config }
         ?.let { return it }
 
-      return buildFactories(config).also { factories = it }
+      return buildFactories(config, rawHeaders).also { factories = it }
     }
-  }
 
-  private fun buildFactories(config: UpstreamConfig): Factories {
-    val requestHeaders = config.requestHeaders.associate { it.name to it.value }
+  private fun buildFactories(
+    config: UpstreamConfig,
+    rawHeaders: List<ServerRequestHeader>,
+  ): Factories {
+    val requestHeaders = config.requestHeaders.toMap()
 
     val upstreamFactory =
       OkHttpDataSource
         .Factory(
           createOkHttpClient(
-            requestHeaders = config.requestHeaders,
+            requestHeaders = rawHeaders,
             session = session,
             connection = connection,
             context = baseContext,
