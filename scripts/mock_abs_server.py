@@ -539,6 +539,18 @@ def make_handler(state: MockAbsState):
                     self._send_json(entry)
                 return
 
+            m = re.match(r"^/api/me/bookmarks/([^/]+)$", path)
+            if m:
+                item_id = m.group(1)
+                with state.lock:
+                    item_bookmarks = [
+                        dict(b)
+                        for b in state.bookmarks
+                        if b["libraryItemId"] == item_id
+                    ]
+                self._send_json({"bookmarks": item_bookmarks})
+                return
+
             if path == "/api/libraries":
                 self._send_json(
                     {
@@ -973,11 +985,18 @@ def run_selftest() -> None:
             "POST", "/api/me/item/book-1/bookmark", {"time": 12, "title": "Last Awake"}
         )
         assert st == 200 and json.loads(raw)["title"] == "Last Awake"
+        st, raw, _ = req("GET", "/api/me/bookmarks/book-1")
+        bms = json.loads(raw)["bookmarks"]
+        assert st == 200 and len(bms) == 1 and bms[0]["title"] == "Last Awake"
+        st, raw, _ = req("GET", "/api/me/bookmarks/book-2")
+        assert st == 200 and json.loads(raw)["bookmarks"] == []
         st, _, _ = req("POST", "/__reset")
         assert st == 200
         st, raw, _ = req("GET", "/api/me/progress/book-1")
         assert st == 200 and json.loads(raw)["currentTime"] == 0.0
         st, raw, _ = req("GET", "/api/me")
+        assert st == 200 and json.loads(raw)["bookmarks"] == []
+        st, raw, _ = req("GET", "/api/me/bookmarks/book-1")
         assert st == 200 and json.loads(raw)["bookmarks"] == []
         print("mock_abs_server selftest PASS")
     finally:
