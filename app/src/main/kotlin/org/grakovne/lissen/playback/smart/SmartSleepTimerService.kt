@@ -11,11 +11,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -91,8 +93,27 @@ class SmartSleepTimerService
     @VisibleForTesting
     internal var elapsedRealtimeProvider: () -> Long = SystemClock::elapsedRealtime
 
+    @VisibleForTesting
+    internal fun triggerCanaryFadeForTest(fadeSeconds: Int) {
+      tickJob?.cancel()
+      tickJob = null
+      enterCanaryFade(fadeSeconds)
+    }
+
+    @VisibleForTesting
+    internal fun feedAmbientWakeImuSampleForTest(
+      elapsedMs: Long,
+      sample: ImuSample20Hz,
+      linearAccelMag: Float,
+    ) {
+      ambientWakeListener.onRawImuSample(elapsedMs, sample, linearAccelMag)
+    }
+
     private val _smartSleepPhase = MutableStateFlow(SmartSleepPhase.INACTIVE)
     val smartSleepPhase: StateFlow<SmartSleepPhase> = _smartSleepPhase.asStateFlow()
+
+    private val _isExpiryPending = MutableStateFlow(false)
+    val isExpiryPending: StateFlow<Boolean> = _isExpiryPending.asStateFlow()
 
     @Volatile
     var isActive: Boolean = false
@@ -135,6 +156,7 @@ class SmartSleepTimerService
     private var activationSource: TimerActivationSource = TimerActivationSource.MANUAL
     private var sessionId: String = ""
     private var sessionStartMinuteOfDay: Int = 0
+    private var sessionMonitoringStarted = false
     private var previousSurface: SmartSleepSurface = SmartSleepSurface.UNKNOWN
     private var rescueSequence: Int = 0
 
@@ -160,6 +182,15 @@ class SmartSleepTimerService
 
     private val playerListener =
       object : Player.Listener {
+        override fun onPlayWhenReadyChanged(
+          playWhenReady: Boolean,
+          reason: Int,
+        ) {
+          if (playWhenReady && !isAmbientPlaying()) {
+            cancelPendingExpiry()
+          }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
           if (isAmbientPlaying()) return
           if (isPlaying) {
@@ -262,8 +293,23 @@ class SmartSleepTimerService
     }
 
     fun cancelPendingExpiry() {
+      val hadPending = expiryJob != null || _isExpiryPending.value
       expiryJob?.cancel()
       expiryJob = null
+      if (
+        hadPending &&
+        !isActive &&
+        _smartSleepPhase.value == SmartSleepPhase.CANARY_FADING &&
+        !ambientTailController.isAmbientTailPlaying.value
+      ) {
+        updateProjectionState(
+          projectedRemainingSeconds = null,
+          phase = SmartSleepPhase.INACTIVE,
+          surface = SmartSleepSurface.UNKNOWN,
+          readiness = 0f,
+        )
+      }
+      _isExpiryPending.value = false
     }
 
     fun startSmartTimer(source: TimerActivationSource) {
@@ -278,6 +324,7 @@ class SmartSleepTimerService
       activationSource = source
       sessionId = UUID.randomUUID().toString()
       sessionStartMinuteOfDay = ZonedDateTime.now(clock).let { it.hour * 60 + it.minute }
+      sessionMonitoringStarted = false
       previousSurface = SmartSleepSurface.UNKNOWN
       rescueSequence = 0
       inCanaryFade = false
@@ -366,7 +413,8 @@ class SmartSleepTimerService
         try {
           stopAmbientWakeMonitoring()
           if (!ambientTailController.isAmbientTailPlaying.value) return@launch
-          ambientTailController.stopAndRestorePausedBook(earlyStop = true, rearmDefaultTimer = false)
+          Timber.d("Waking from ambient tail via shake; restoring book and resuming playback")
+          ambientTailController.stopAndRestorePausedBook(earlyStop = true)
           exoPlayer.play()
         } finally {
           waking = false
@@ -415,6 +463,10 @@ class SmartSleepTimerService
 
     private fun startMonitoring() {
       if (!isActive || isAmbientPlaying()) return
+      if (!sessionMonitoringStarted) {
+        sessionMonitoringStarted = true
+        sessionStartMinuteOfDay = ZonedDateTime.now(clock).let { it.hour * 60 + it.minute }
+      }
       signalCollector.addListener(signalListener)
       signalCollector.start(COLLECTOR_CLIENT_ID)
       if (tickJob?.isActive == true) return
@@ -623,9 +675,12 @@ class SmartSleepTimerService
 
       val serviceScope = scope ?: return
       cancelPendingExpiry()
-      expiryJob =
-        serviceScope.launch(mainDispatcher) {
+      _isExpiryPending.value = true
+      var launchedExpiryJob: Job? = null
+      launchedExpiryJob =
+        serviceScope.launch(mainDispatcher, start = CoroutineStart.LAZY) {
           try {
+            if (exoPlayer.playWhenReady || this@SmartSleepTimerService.isActive) return@launch
             if (book != null && book.chapters.isNotEmpty()) {
               if (exoPlayer.mediaItemCount > 0) {
                 val safeIndex = targetChapterIndex.coerceIn(0, exoPlayer.mediaItemCount - 1)
@@ -638,6 +693,10 @@ class SmartSleepTimerService
                 totalSeconds = targetBookSec,
                 chapterSeconds = targetOffsetMs / 1000.0,
               )
+              ensureActive()
+              if (expiryJob !== launchedExpiryJob || exoPlayer.playWhenReady || this@SmartSleepTimerService.isActive) {
+                return@launch
+              }
 
               val expiryRecord =
                 LastUnrescuedExpiry(
@@ -702,18 +761,27 @@ class SmartSleepTimerService
                 onStopped = ::stopAmbientWakeMonitoring,
               )
               startAmbientWakeMonitoring()
-            } else {
-              updateProjectionState(
-                projectedRemainingSeconds = null,
-                phase = SmartSleepPhase.INACTIVE,
-                surface = SmartSleepSurface.UNKNOWN,
-                readiness = 0f,
-              )
             }
           } finally {
-            cleanupHardware()
+            if (expiryJob === launchedExpiryJob) {
+              expiryJob = null
+              if (!this@SmartSleepTimerService.isActive) {
+                if (_smartSleepPhase.value == SmartSleepPhase.CANARY_FADING && !ambientTailController.isAmbientTailPlaying.value) {
+                  updateProjectionState(
+                    projectedRemainingSeconds = null,
+                    phase = SmartSleepPhase.INACTIVE,
+                    surface = SmartSleepSurface.UNKNOWN,
+                    readiness = 0f,
+                  )
+                }
+                cleanupHardware()
+              }
+              _isExpiryPending.value = false
+            }
           }
         }
+      expiryJob = launchedExpiryJob
+      launchedExpiryJob.start()
     }
 
     private fun floorToIntro(

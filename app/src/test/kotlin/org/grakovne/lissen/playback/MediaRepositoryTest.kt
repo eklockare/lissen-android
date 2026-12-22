@@ -2,18 +2,23 @@ package org.grakovne.lissen.playback
 
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.grakovne.lissen.channel.common.OperationError
@@ -26,6 +31,7 @@ import org.grakovne.lissen.domain.SeekTime
 import org.grakovne.lissen.domain.SmartSleepPhase
 import org.grakovne.lissen.domain.SmartSleepSurface
 import org.grakovne.lissen.domain.SmartTimerOption
+import org.grakovne.lissen.domain.TimerActivationSource
 import org.grakovne.lissen.domain.TimerOption
 import org.grakovne.lissen.persistence.preferences.PlaybackPreferences
 import org.grakovne.lissen.playback.PlaybackFixtures.bookmark
@@ -36,6 +42,7 @@ import org.grakovne.lissen.playback.autoskip.AutoSkipConfiguration
 import org.grakovne.lissen.playback.autoskip.AutoSkipPreferences
 import org.grakovne.lissen.playback.autoskip.PlaybackSteps
 import org.grakovne.lissen.playback.service.DefaultTimerActivator
+import org.grakovne.lissen.playback.smart.AMBIENT_MEDIA_ID_PREFIX
 import org.grakovne.lissen.playback.smart.AmbientTailController
 import org.grakovne.lissen.playback.smart.SmartSleepTelemetryRecorder
 import org.grakovne.lissen.playback.smart.SmartSleepTimerService
@@ -59,6 +66,7 @@ class MediaRepositoryTest {
     override var isPlaying = false
     override var currentMediaItemIndex = 0
     override var currentPositionMs = 0L
+    override var currentMediaId: String? = null
 
     override fun connect(
       listener: PlayerConnection.Listener,
@@ -129,9 +137,16 @@ class MediaRepositoryTest {
   private val autoSkipPreferences = mockk<AutoSkipPreferences>(relaxed = true)
   private val mediaChannel = mockk<LissenMediaProvider>(relaxed = true)
   private val steps = PlaybackSteps()
+  private val isAmbientTailPlaying = MutableStateFlow(false)
+  private val isExpiryPending = MutableStateFlow(false)
   private val ambientTailController =
     mockk<AmbientTailController>(relaxed = true) {
-      every { isAmbientTailPlaying } returns MutableStateFlow(false)
+      every { isAmbientTailPlaying } returns this@MediaRepositoryTest.isAmbientTailPlaying
+    }
+  private val smartSleepTimerService =
+    mockk<SmartSleepTimerService>(relaxed = true) {
+      every { smartSleepPhase } returns MutableStateFlow(SmartSleepPhase.INACTIVE)
+      every { isExpiryPending } returns this@MediaRepositoryTest.isExpiryPending
     }
   private val travelContextProvider = mockk<TravelContextProvider>(relaxed = true)
   private val defaultTimerOptionFlow = MutableSharedFlow<TimerOption?>(replay = 1, extraBufferCapacity = 1)
@@ -142,6 +157,10 @@ class MediaRepositoryTest {
   @BeforeEach
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    isAmbientTailPlaying.value = false
+    isExpiryPending.value = false
+    player.currentMediaId = null
 
     every { preferences.getPlaybackSpeed() } returns 1f
     every { preferences.getSeekTime() } returns SeekTime.Default
@@ -157,10 +176,6 @@ class MediaRepositoryTest {
   }
 
   private fun buildRepository(): MediaRepository {
-    val smartSleepTimerService =
-      mockk<SmartSleepTimerService>(relaxed = true) {
-        every { smartSleepPhase } returns MutableStateFlow(SmartSleepPhase.INACTIVE)
-      }
     val smartSleepTelemetryRecorder = mockk<SmartSleepTelemetryRecorder>(relaxed = true)
 
     return MediaRepository(
@@ -687,7 +702,7 @@ class MediaRepositoryTest {
     fun `a seek during the ambient tail is ignored`() =
       runTest {
         playing(podcast(progress = progress(35.0)), playing = true)
-        every { ambientTailController.isAmbientTailPlaying } returns MutableStateFlow(true)
+        isAmbientTailPlaying.value = true
 
         repository.setTotalPosition(10.0)
 
@@ -935,6 +950,746 @@ class MediaRepositoryTest {
         playing(podcast(id = "book-2", progress = progress(10.0)), playing = true)
 
         assertNull(repository.timerRemaining.value)
+      }
+  }
+
+  @Nested
+  inner class SmartSleepPausedPreviewAndRearm {
+    @Test
+    fun `paused open immediately arms SmartTimerOption while keeping duration and episode timers play-gated`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-smart") } returns SmartTimerOption
+
+        playing(podcast(id = "book-smart", progress = progress(10.0)), playing = false)
+
+        assertFalse(repository.isPlaying.value)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+
+        repository.release()
+        repository = buildRepository()
+        clearMocks(activator, travelContextProvider, answers = false)
+        every { preferences.getEffectiveTimerOption("book-dur") } returns DurationTimerOption(15)
+
+        playing(podcast(id = "book-dur", progress = progress(10.0)), playing = false)
+        assertNull(repository.timerOption.value)
+        verify(exactly = 0) { activator.onPlaybackStarted("book-dur", any()) }
+        verify(exactly = 0) { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) }
+
+        player.isPlaying = true
+        player.listener.onIsPlayingChanged(true)
+        assertEquals(15, (repository.timerOption.value as DurationTimerOption).duration)
+        eventBus.commands.first()
+
+        repository.release()
+        player.isPlaying = false
+        repository = buildRepository()
+        clearMocks(activator, travelContextProvider, answers = false)
+        every { preferences.getEffectiveTimerOption("book-ep") } returns CurrentEpisodeTimerOption
+
+        playing(podcast(id = "book-ep", progress = progress(10.0)), playing = false)
+        assertNull(repository.timerOption.value)
+        verify(exactly = 0) { activator.onPlaybackStarted("book-ep", any()) }
+        verify(exactly = 0) { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) }
+
+        player.isPlaying = true
+        player.listener.onIsPlayingChanged(true)
+        assertEquals(CurrentEpisodeTimerOption, repository.timerOption.value)
+      }
+
+    @Test
+    fun `non-smart deferredTimer stays deferred while paused instead of falling through to default SmartTimerOption`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption(any()) } returns SmartTimerOption
+
+        repository.updateTimer(CurrentEpisodeTimerOption)
+        assertNull(repository.timerOption.value)
+
+        playing(podcast(id = "book-deferred", progress = progress(10.0)), playing = false)
+        assertNull(repository.timerOption.value)
+
+        player.isPlaying = true
+        player.listener.onIsPlayingChanged(true)
+        assertEquals(CurrentEpisodeTimerOption, repository.timerOption.value)
+      }
+
+    @Test
+    fun `unseen book B inherits default sleep timer rather than book A per-book override`() =
+      runTest {
+        val perBook = mutableMapOf<String, TimerOption>()
+        every { preferences.savePerBookTimerOption(any(), any()) } answers {
+          val id = firstArg<String>()
+          val opt = secondArg<TimerOption?>()
+          if (opt == null) perBook.remove(id) else perBook[id] = opt
+        }
+        every { preferences.getPerBookTimerOption(any()) } answers { perBook[firstArg()] }
+        every { preferences.getDefaultTimerOption() } returns SmartTimerOption
+        every { preferences.getEffectiveTimerOption(any()) } answers {
+          val id = firstArg<String?>()
+          id?.let(perBook::get) ?: SmartTimerOption
+        }
+
+        playing(podcast(id = "book-a", progress = progress(10.0)), playing = true)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+        repository.updateTimer(DurationTimerOption(10))
+        assertTrue(eventBus.commands.first() is PlaybackCommand.SetTimer)
+        assertEquals(PlaybackCommand.StopSmartTimer, eventBus.commands.first())
+        assertEquals(10, (repository.timerOption.value as DurationTimerOption).duration)
+        verify(exactly = 0) { preferences.saveDefaultTimerOption(any()) }
+
+        playing(podcast(id = "book-b", progress = progress(5.0)), playing = false)
+
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.CancelTimer, eventBus.commands.first())
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+      }
+
+    @Test
+    fun `explicit cancel stays off across pause and play until paused onBookOpened resets and rearms`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = true)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        eventBus.commands.first()
+
+        repository.updateTimer(null)
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+        assertEquals(PlaybackCommand.StopSmartTimer, eventBus.commands.first())
+
+        // Pause + Play keeps cancelled state OFF
+        player.isPlaying = false
+        player.listener.onIsPlayingChanged(false)
+        player.isPlaying = true
+        player.listener.onIsPlayingChanged(true)
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+
+        // onBookOpened while actively playing does NOT reset explicit cancel
+        repository.onBookOpened("book-1")
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+
+        // onBookOpened while paused during ambient tail does NOT reset explicit cancel
+        player.isPlaying = false
+        player.listener.onIsPlayingChanged(false)
+        isAmbientTailPlaying.value = true
+        repository.onBookOpened("book-1")
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+
+        // Exit ambient tail (still cancelled) and verify mismatched bookId does NOT reset
+        isAmbientTailPlaying.value = false
+        assertNull(repository.timerOption.value)
+        repository.onBookOpened("other-book")
+        assertFalse(activator.isEligible())
+
+        // Re-opening paused book resets eligibility and immediately re-arms Smart Sleep
+        repository.onBookOpened("book-1")
+        assertTrue(activator.isEligible())
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+      }
+
+    @Test
+    fun `registerPlayingBook while paused resets cancelled eligibility and rearms Smart Sleep for same and updated instances`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+        val book = podcast(id = "book-1", progress = progress(10.0))
+
+        playing(book, playing = false)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        eventBus.commands.first()
+
+        // Explicit cancel -> registerPlayingBook with identical book (sameBook == true) while paused
+        repository.updateTimer(null)
+        eventBus.commands.first()
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+
+        repository.registerPlayingBook(book)
+        assertTrue(activator.isEligible())
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+
+        // Explicit cancel -> registerPlayingBook with different representation (sameBook == false && same id) while paused
+        repository.updateTimer(null)
+        eventBus.commands.first()
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+
+        repository.registerPlayingBook(book.copy(localProvided = !book.localProvided, progress = progress(50.0)))
+        assertTrue(activator.isEligible())
+        assertEquals(50.0, repository.totalPosition.value)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+      }
+
+    @Test
+    fun `smart TimerExpired waits for isExpiryPending and ambient tail exit before rearming`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = true)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        eventBus.commands.first()
+
+        // Expiry begins with pending async work -> must wait while isExpiryPending == true
+        isExpiryPending.value = true
+        player.isPlaying = false
+        player.listener.onIsPlayingChanged(false)
+        eventBus.emit(PlaybackEvent.TimerExpired)
+        assertNull(repository.timerOption.value)
+
+        // Ambient tail starts before expiry pending clears -> must remain unarmed during ambient tail
+        isAmbientTailPlaying.value = true
+        isExpiryPending.value = false
+        assertNull(repository.timerOption.value)
+
+        // Ambient tail exits -> immediately re-arms Smart Sleep while paused
+        isAmbientTailPlaying.value = false
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+
+        // Tail-OFF expiry: isExpiryPending true -> false without ambient tail re-arms immediately on clear
+        isExpiryPending.value = true
+        eventBus.emit(PlaybackEvent.TimerExpired)
+        assertNull(repository.timerOption.value)
+
+        isExpiryPending.value = false
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+      }
+
+    @Test
+    fun `Binder IPC lag defers rearm and playing sync until onMediaItemTransition swaps off ambient mediaId`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = true)
+        eventBus.commands.first()
+
+        player.currentMediaId = "${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE"
+        isAmbientTailPlaying.value = true
+        eventBus.emit(PlaybackEvent.TimerExpired)
+        assertNull(repository.timerOption.value)
+        assertFalse(repository.isPlaying.value)
+
+        // Service stops tail and resumes book in-process, but MediaController still reports ambient mediaId
+        player.isPlaying = true
+        isAmbientTailPlaying.value = false
+        assertNull(repository.timerOption.value)
+        assertFalse(repository.isPlaying.value)
+
+        // MediaController IPC catches up and fires onMediaItemTransition with book chapter mediaId
+        player.currentMediaId = "chapter:book-1:0"
+        player.listener.onMediaItemTransition()
+
+        assertTrue(repository.isPlaying.value)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+      }
+
+    @Test
+    fun `updateTimer null during ambient tail stops tail without rearming flicker`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+        val observedOptions = mutableListOf<TimerOption?>()
+        every { ambientTailController.stopAndRestorePausedBook(any()) } answers {
+          activator.onTimerExpired()
+          isAmbientTailPlaying.value = false
+          observedOptions += repository.timerOption.value
+        }
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = true)
+        eventBus.commands.first()
+
+        isAmbientTailPlaying.value = true
+        eventBus.emit(PlaybackEvent.TimerExpired)
+        assertNull(repository.timerOption.value)
+
+        repository.updateTimer(null)
+
+        verify(exactly = 1) { ambientTailController.stopAndRestorePausedBook(true) }
+        assertFalse(isAmbientTailPlaying.value)
+        assertFalse(activator.isEligible())
+        assertNull(repository.timerOption.value)
+        assertEquals(listOf<TimerOption?>(null), observedOptions)
+      }
+
+    @Test
+    fun `prepareAndPlay during ambient tail stops tail only when ready and clearPlayingBook cancels pending expiry and tail`() =
+      runTest {
+        every { ambientTailController.stopAndRestorePausedBook(any()) } answers {
+          isAmbientTailPlaying.value = false
+        }
+        val book = podcast(id = "book-1", progress = progress(10.0))
+        playing(book, playing = false)
+        isAmbientTailPlaying.value = true
+
+        // Resuming already-ready book stops ambient tail first before playing
+        assertTrue(repository.isPlaybackReady.value)
+        repository.prepareAndPlay(book)
+
+        verify(exactly = 1) { ambientTailController.stopAndRestorePausedBook(true) }
+        assertEquals(listOf("play"), player.calls)
+
+        // Switching to an unprepared new book during ambient tail must NOT restore old book queue
+        player.calls.clear()
+        isAmbientTailPlaying.value = true
+        val book2 = podcast(id = "book-2", progress = progress(5.0))
+        coEvery { mediaChannel.fetchBook("book-2", null) } returns OperationResult.Success(book2)
+        repository.clearPreparedItem()
+        assertTrue(repository.preparePlayback("book-2"))
+        assertEquals(PlaybackCommand.PreparePlayback(book2), eventBus.commands.first())
+        assertFalse(repository.isPlaybackReady.value)
+
+        repository.prepareAndPlay(book2)
+
+        verify(exactly = 1) { ambientTailController.stopAndRestorePausedBook(any()) }
+        assertTrue(player.calls.isEmpty())
+
+        repository.clearPlayingBook()
+
+        verify(exactly = 1) { smartSleepTimerService.cancelPendingExpiry() }
+        verify(exactly = 1) { ambientTailController.cancelWithoutRestore() }
+      }
+
+    @Test
+    fun `ambient tail exit and onMediaItemTransition reconcile default timer only once when playing`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+        every { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) } returns true
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = false)
+        clearMocks(travelContextProvider, answers = false)
+
+        // Case 1: isAmbientTailPlaying transitions true -> false while playing (no IPC lag)
+        isAmbientTailPlaying.value = true
+        player.isPlaying = true
+        player.currentMediaId = "chapter:book-1:0"
+        isAmbientTailPlaying.value = false
+
+        verify(exactly = 1) { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) }
+        clearMocks(travelContextProvider, answers = false)
+
+        // Case 2: Binder IPC lag — onMediaItemTransition exits ambient tail while playing
+        player.currentMediaId = "${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE"
+        isAmbientTailPlaying.value = true
+        isAmbientTailPlaying.value = false
+        verify(exactly = 0) { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) }
+
+        player.currentMediaId = "chapter:book-1:0"
+        player.listener.onMediaItemTransition()
+
+        verify(exactly = 1) { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) }
+      }
+
+    @Test
+    fun `updateTimer null during ambient tail with Binder IPC lag preserves suppression until transition and confines MainThread`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+        every { ambientTailController.stopAndRestorePausedBook(any()) } answers {
+          activator.onTimerExpired()
+          isAmbientTailPlaying.value = false
+        }
+
+        val queuedActions = ArrayDeque<() -> Unit>()
+        var queueing = false
+        val queueableMainThread =
+          object : MainThread {
+            override fun run(action: () -> Unit) {
+              if (queueing) queuedActions.addLast(action) else action()
+            }
+
+            override fun postDelayed(
+              runnable: Runnable,
+              delayMs: Long,
+            ) = Unit
+
+            override fun cancel(runnable: Runnable) = Unit
+          }
+
+        repository.release()
+        repository =
+          MediaRepository(
+            preferences,
+            autoSkipPreferences,
+            mediaChannel,
+            eventBus,
+            activator,
+            player,
+            queueableMainThread,
+            steps,
+            smartSleepTimerService,
+            mockk(relaxed = true),
+            ambientTailController,
+          ).apply { ioDispatcher = UnconfinedTestDispatcher() }
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = true)
+        eventBus.commands.first()
+
+        // Enter ambient tail with ambient mediaId on MediaController
+        player.currentMediaId = "${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE"
+        isAmbientTailPlaying.value = true
+        eventBus.emit(PlaybackEvent.TimerExpired)
+        assertNull(repository.timerOption.value)
+        assertFalse(repository.isPlaying.value)
+
+        // Queue mainThread.run to simulate off-Main call + Binder IPC lag (currentMediaId stays ambient)
+        queueing = true
+        repository.updateTimer(null)
+        while (queuedActions.isNotEmpty()) {
+          queuedActions.removeFirst().invoke()
+        }
+        queueing = false
+
+        assertFalse(activator.isEligible(), "onTimerManuallySet(null) must run after stopAndRestorePausedBook's onTimerExpired()")
+        assertNull(repository.timerOption.value)
+
+        // MediaController coalesces Play + restored book timeline into onMediaItemTransition
+        player.isPlaying = true
+        player.currentMediaId = "chapter:book-1:0"
+        player.listener.onMediaItemTransition()
+
+        assertTrue(
+          repository.isPlaying.value,
+          "suppressedByAmbientTail must remain set across IPC lag so onMediaItemTransition syncs playing state",
+        )
+        assertNull(repository.timerOption.value)
+
+        // clearPlayingBook must confine player.clear() to mainThread.run
+        player.calls.clear()
+        queueing = true
+        repository.clearPlayingBook()
+        assertTrue(player.calls.isEmpty(), "player.clear() must wait for mainThread.run")
+        while (queuedActions.isNotEmpty()) {
+          queuedActions.removeFirst().invoke()
+        }
+        assertEquals(listOf("clear"), player.calls)
+      }
+
+    @Test
+    fun `prepareAndPlay sameBook with isPlaybackReady false during ambient tail stops tail before play without polling tail`() =
+      runTest {
+        val book = podcast(id = "book-1", progress = progress(10.0))
+        playing(book, playing = false)
+
+        player.isPlaying = true
+        player.currentMediaId = "${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE"
+        isAmbientTailPlaying.value = true
+        every { ambientTailController.stopAndRestorePausedBook(true) } answers {
+          player.calls.add("stopAndRestorePausedBook")
+          isAmbientTailPlaying.value = false
+        }
+
+        repository.clearPreparedItem()
+        assertFalse(repository.isPlaybackReady.value)
+        player.calls.clear()
+
+        repository.prepareAndPlay(book)
+
+        assertTrue(repository.isPlaybackReady.value)
+        assertFalse(mainThread.polling, "progressPoller must not start while ambient tail owns the player")
+        assertEquals(listOf("stopAndRestorePausedBook", "play"), player.calls)
+      }
+
+    @Test
+    fun `prepareAndPlay otherBook while already ready clears previous prepared item and prepares new book instead of playing old book`() =
+      runTest {
+        val book1 = podcast(id = "book-1", progress = progress(10.0))
+        val book2 = podcast(id = "book-2", progress = progress(25.0))
+        val timer = DurationTimerOption(15)
+        playing(book1, playing = false)
+        repository.updateTimer(timer)
+        assertEquals(PlaybackCommand.SetTimer(900.0, timer), eventBus.commands.first())
+        assertTrue(repository.isPlaybackReady.value)
+        player.calls.clear()
+
+        repository.prepareAndPlay(book2)
+
+        assertEquals(book2, repository.playingBook.value)
+        assertNull(repository.timerOption.value, "switching books via prepareAndPlay must clear old book active timer")
+        assertFalse(repository.isPlaybackReady.value, "readiness must reset until book-2 queue finishes building")
+        assertTrue(player.calls.isEmpty(), "must not call play() on old book-1 queue before book-2 is prepared")
+        assertEquals(PlaybackCommand.CancelTimer, eventBus.commands.first())
+        assertEquals(PlaybackCommand.PreparePlayback(book2), eventBus.commands.first())
+
+        eventBus.emit(PlaybackEvent.PlaybackReady("book-2"))
+
+        assertTrue(repository.isPlaybackReady.value)
+        assertEquals(listOf("play"), player.calls)
+      }
+
+    @Test
+    fun `off-Main updateTimer and onBookOpened defer all mutations atomically until mainThread flushes`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+        every { ambientTailController.stopAndRestorePausedBook(true) } answers {
+          eventBus.updateSmartSleepProjection(
+            SmartSleepProjectionState(null, SmartSleepPhase.INACTIVE, SmartSleepSurface.UNKNOWN, 0f),
+          )
+          activator.onTimerExpired()
+          isAmbientTailPlaying.value = false
+        }
+
+        val queuedActions = ArrayDeque<() -> Unit>()
+        var deferring = false
+        var flushing = false
+        val recordingMainThread =
+          object : MainThread {
+            override fun run(action: () -> Unit) {
+              if (deferring && !flushing) {
+                queuedActions.addLast(action)
+              } else {
+                action()
+              }
+            }
+
+            override fun postDelayed(
+              runnable: Runnable,
+              delayMs: Long,
+            ) = Unit
+
+            override fun cancel(runnable: Runnable) = Unit
+          }
+
+        fun flushMain() {
+          flushing = true
+          try {
+            while (queuedActions.isNotEmpty()) {
+              queuedActions.removeFirst().invoke()
+            }
+          } finally {
+            flushing = false
+          }
+        }
+
+        repository.release()
+        repository =
+          MediaRepository(
+            preferences,
+            autoSkipPreferences,
+            mediaChannel,
+            eventBus,
+            activator,
+            player,
+            recordingMainThread,
+            steps,
+            smartSleepTimerService,
+            mockk(relaxed = true),
+            ambientTailController,
+          ).apply { ioDispatcher = UnconfinedTestDispatcher() }
+
+        playing(podcast(id = "book-1", progress = progress(10.0)), playing = true)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        eventBus.commands.first()
+
+        // 1. Off-Main updateTimer(null): nothing mutates before flushMain(), preventing intervening Main re-arm
+        deferring = true
+        repository.updateTimer(null)
+        assertEquals(SmartTimerOption, repository.timerOption.value, "must not clear _timerOption before Main runs")
+        assertTrue(activator.isEligible(), "must not mutate eligibility before Main runs")
+        verify(exactly = 0) { preferences.savePerBookTimerOption("book-1", null) }
+        defaultTimerOptionFlow.tryEmit(SmartTimerOption)
+
+        flushMain()
+        assertNull(repository.timerOption.value)
+        assertFalse(activator.isEligible())
+        assertEquals(PlaybackCommand.StopSmartTimer, eventBus.commands.first())
+        verify(exactly = 1) { preferences.savePerBookTimerOption("book-1", null) }
+
+        // 2. Off-Main onBookOpened: nothing mutates before flushMain()
+        player.isPlaying = false
+        player.listener.onIsPlayingChanged(false)
+        repository.onBookOpened("book-1")
+        assertFalse(activator.isEligible(), "onBookOpened must not reset eligibility before Main runs")
+        assertNull(repository.timerOption.value)
+
+        flushMain()
+        assertTrue(activator.isEligible())
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.SCHEDULED), eventBus.commands.first())
+
+        // 3. Off-Main updateTimer(SmartTimerOption) during ambient tail: runs applyTimer after stopAndRestorePausedBook
+        deferring = false
+        isAmbientTailPlaying.value = true
+        eventBus.emit(PlaybackEvent.TimerExpired)
+        assertNull(repository.timerOption.value)
+        eventBus.updateSmartSleepProjection(
+          SmartSleepProjectionState(720L, SmartSleepPhase.ARMED_NIGHTSTAND, SmartSleepSurface.NIGHTSTAND, 0.3f),
+        )
+
+        deferring = true
+        repository.updateTimer(SmartTimerOption)
+        assertNull(repository.timerOption.value, "must not set SmartTimerOption before Main runs")
+        assertTrue(isAmbientTailPlaying.value, "must not stop ambient tail before Main runs")
+        verify(exactly = 0) { preferences.savePerBookTimerOption("book-1", SmartTimerOption) }
+
+        flushMain()
+        assertFalse(isAmbientTailPlaying.value)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        assertEquals(PlaybackCommand.StartSmartTimer(TimerActivationSource.MANUAL), eventBus.commands.first())
+        verify(exactly = 1) { preferences.savePerBookTimerOption("book-1", SmartTimerOption) }
+      }
+
+    @Test
+    fun `queued isAmbientTailPlaying exit after onIsPlayingChanged true does not invoke duplicate reconcileDefaultTimer`() =
+      runTest {
+        every { preferences.getEffectiveTimerOption("book-1") } returns SmartTimerOption
+        every { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) } returns true
+
+        repository.release()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        repository = buildRepository()
+        runCurrent()
+
+        repository.registerPlayingBook(podcast(id = "book-1", progress = progress(10.0)))
+        player.currentMediaId = "${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE"
+        isAmbientTailPlaying.value = true
+        runCurrent()
+        clearMocks(travelContextProvider, answers = false)
+
+        // Real queued Dispatchers.Main order: tail stops and MediaController delivers onIsPlayingChanged(true)
+        // before the queued isAmbientTailPlaying.collect(false) continuation resumes.
+        isAmbientTailPlaying.value = false
+        player.currentMediaId = "chapter:book-1:0"
+        player.isPlaying = true
+        player.listener.onIsPlayingChanged(true)
+        runCurrent()
+
+        verify(exactly = 1) { travelContextProvider.isDrivingSuppressed(any(), any(), any(), any(), any()) }
+        repository.release()
+      }
+
+    @Test
+    fun `isExpiryPending clearing while openBook fetchBook is suspended does not leak book A Smart timer onto book B`() =
+      runTest {
+        val bookA = podcast(id = "book-A", progress = progress(10.0))
+        val bookB = podcast(id = "book-B", progress = progress(5.0))
+        every { preferences.getEffectiveTimerOption("book-A") } returns SmartTimerOption
+        every { preferences.getEffectiveTimerOption("book-B") } returns null
+
+        val fetchB = CompletableDeferred<OperationResult<DetailedItem>>()
+        coEvery { mediaChannel.fetchBook("book-B", any()) } coAnswers { fetchB.await() }
+
+        val commands = mutableListOf<PlaybackCommand>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) { eventBus.commands.collect { commands.add(it) } }
+
+        playing(bookA, playing = false)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        commands.clear()
+
+        // Book A's expiry begins flushing; user switches to book B and fetchBook suspends.
+        isExpiryPending.value = true
+        repository.clearPreparedItem()
+        assertFalse(repository.isPlaybackReady.value)
+        assertNull(repository.timerOption.value)
+        commands.clear()
+
+        val prepareJob = launch { repository.preparePlayback("book-B") }
+        runCurrent()
+
+        // A's expiry flush finishes while B's fetchBook is still suspended.
+        isExpiryPending.value = false
+        runCurrent()
+
+        assertNull(repository.timerOption.value, "must not re-arm book A Smart timer while switching to book B")
+        assertTrue(commands.none { it is PlaybackCommand.StartSmartTimer })
+
+        // Complete B's fetch and prepare ready: B has null effective option and must stay unarmed.
+        fetchB.complete(OperationResult.Success(bookB))
+        prepareJob.join()
+        eventBus.emit(PlaybackEvent.PlaybackReady("book-B"))
+        runCurrent()
+
+        assertEquals("book-B", repository.playingBook.value?.id)
+        assertNull(repository.timerOption.value, "book B must not inherit book A Smart Sleep")
+        assertTrue(commands.none { it is PlaybackCommand.StartSmartTimer })
+
+        collectJob.cancel()
+      }
+
+    @Test
+    fun `onServiceDestroyed clears timer and readiness without queuing cancel commands and same-book registration re-arms`() =
+      runTest {
+        val book = podcast(id = "book-1", progress = progress(10.0))
+        every { preferences.getEffectiveTimerOption("book-1") } returns DurationTimerOption(15)
+
+        val commands = mutableListOf<PlaybackCommand>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) { eventBus.commands.collect { commands.add(it) } }
+
+        playing(book, playing = true)
+        assertEquals(15, (repository.timerOption.value as DurationTimerOption).duration)
+        commands.clear()
+
+        repository.onServiceDestroyed()
+        runCurrent()
+
+        assertNull(repository.timerOption.value)
+        assertNull(repository.timerRemaining.value)
+        assertFalse(repository.isPlaybackReady.value)
+        assertFalse(repository.isPlaying.value)
+        assertTrue(commands.isEmpty(), "service teardown must not queue stale cancel commands: $commands")
+
+        // Same-book resumption after service recreation restores readiness and arms a fresh countdown on play.
+        player.isPlaying = true
+        repository.registerPlayingBook(book)
+        player.listener.onIsPlayingChanged(true)
+        runCurrent()
+
+        assertTrue(repository.isPlaybackReady.value)
+        assertEquals(15, (repository.timerOption.value as DurationTimerOption).duration)
+        assertTrue(commands.any { it is PlaybackCommand.SetTimer })
+
+        collectJob.cancel()
+      }
+
+    @Test
+    fun `playing book A arming during suspended fetchBook B is cleared when book B starts preparing`() =
+      runTest {
+        val bookA = podcast(id = "book-A", progress = progress(10.0))
+        val bookB = podcast(id = "book-B", progress = progress(5.0))
+        every { preferences.getEffectiveTimerOption("book-A") } returns SmartTimerOption
+        every { preferences.getEffectiveTimerOption("book-B") } returns null
+
+        val fetchB = CompletableDeferred<OperationResult<DetailedItem>>()
+        coEvery { mediaChannel.fetchBook("book-B", any()) } coAnswers { fetchB.await() }
+
+        val commands = mutableListOf<PlaybackCommand>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) { eventBus.commands.collect { commands.add(it) } }
+
+        playing(bookA, playing = false)
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+
+        repository.clearPreparedItem()
+        assertFalse(repository.isPlaybackReady.value)
+        assertNull(repository.timerOption.value)
+        commands.clear()
+
+        val prepareJob = launch { repository.preparePlayback("book-B") }
+        runCurrent()
+
+        // User resumes book A while book B's fetch is still suspended.
+        player.isPlaying = true
+        player.listener.onIsPlayingChanged(true)
+        runCurrent()
+        assertEquals(SmartTimerOption, repository.timerOption.value)
+        commands.clear()
+
+        // Once book B starts preparing, book A's Smart timer must be cleared (StopSmartTimer sent).
+        fetchB.complete(OperationResult.Success(bookB))
+        prepareJob.join()
+        assertEquals("book-B", repository.playingBook.value?.id)
+        assertNull(repository.timerOption.value)
+        assertTrue(commands.any { it == PlaybackCommand.StopSmartTimer }, "expected StopSmartTimer when switching to book B: $commands")
+
+        eventBus.emit(PlaybackEvent.PlaybackReady("book-B"))
+        runCurrent()
+        assertNull(repository.timerOption.value, "book B must not inherit book A Smart Sleep")
+
+        collectJob.cancel()
       }
   }
 }

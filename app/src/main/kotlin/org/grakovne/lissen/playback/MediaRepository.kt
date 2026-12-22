@@ -130,6 +130,9 @@ class MediaRepository
     @Volatile
     private var queueBuildingItemId: String? = null
 
+    private var suppressedByAmbientTail = false
+    private var suppressingAmbientReconcile = false
+
     private val progressPoller =
       ProgressPoller(
         intervalMs = PROGRESS_UPDATE_INTERVAL_MS,
@@ -138,24 +141,40 @@ class MediaRepository
         onTick = { updateProgressWhenReady() },
       )
 
+    private fun syncPlayingState(isPlaying: Boolean) {
+      _isPlaying.value = isPlaying
+
+      when (isPlaying) {
+        true -> {
+          progressPoller.start()
+          reconcileDefaultTimer()
+        }
+
+        false -> {
+          cancelDefaultTimerRetry()
+          progressPoller.stop()
+          updateProgressWhenReady()
+        }
+      }
+    }
+
     private val playerListener =
       object : PlayerConnection.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-          if (isAmbientTailActive()) return
-          _isPlaying.value = isPlaying
-
-          when (isPlaying) {
-            true -> {
-              progressPoller.start()
-              reconcileDefaultTimer()
-            }
-
-            false -> {
-              cancelDefaultTimerRetry()
-              progressPoller.stop()
-              updateProgressWhenReady()
-            }
+          if (isAmbientTailActive()) {
+            suppressedByAmbientTail = true
+            return
           }
+          suppressedByAmbientTail = false
+          syncPlayingState(isPlaying)
+        }
+
+        override fun onMediaItemTransition() {
+          if (!suppressedByAmbientTail || isAmbientTailActive()) return
+          suppressedByAmbientTail = false
+          val playing = player.isPlaying
+          syncPlayingState(playing)
+          if (!playing) reconcileDefaultTimer()
         }
 
         override fun onPositionDiscontinuity(byPlayback: Boolean) {
@@ -195,6 +214,36 @@ class MediaRepository
         scope.launch {
           preferences.defaultTimerOptionFlow.collect { reconcileDefaultTimer() }
         }
+        scope.launch {
+          var wasAmbient = false
+          ambientTailController.isAmbientTailPlaying.collect { active ->
+            if (active) {
+              suppressedByAmbientTail = true
+              cancelDefaultTimerRetry()
+              progressPoller.stop()
+              _isPlaying.value = false
+            } else if (wasAmbient) {
+              if (suppressingAmbientReconcile) {
+                if (!isAmbientTailActive()) suppressedByAmbientTail = false
+              } else if (!isAmbientTailActive()) {
+                val wasSuppressed = suppressedByAmbientTail
+                suppressedByAmbientTail = false
+                val playing = if (wasSuppressed) player.isPlaying.also(::syncPlayingState) else _isPlaying.value
+                if (!playing) reconcileDefaultTimer()
+              }
+            }
+            wasAmbient = active
+          }
+        }
+        scope.launch {
+          var wasExpiryPending = false
+          smartSleepTimerService.isExpiryPending.collect { pending ->
+            if (wasExpiryPending && !pending && !isAmbientTailActive()) {
+              reconcileDefaultTimer()
+            }
+            wasExpiryPending = pending
+          }
+        }
         // MediaController does not replay onIsPlayingChanged for playback that is already
         // running when the controller connects, so seed the state and try to arm once.
         scope.launch {
@@ -221,11 +270,17 @@ class MediaRepository
 
         is PlaybackEvent.TimerExpired -> {
           val wasSmart = _timerOption.value == SmartTimerOption
+          Timber.d(
+            "TimerExpired received: wasSmart=$wasSmart, ambientActive=${isAmbientTailActive()}, expiryPending=${smartSleepTimerService.isExpiryPending.value}",
+          )
           defaultTimerActivator.onTimerExpired()
           _timerOption.value = null
           _timerRemaining.value = null
           if (!wasSmart && !ambientTailController.isAmbientTailPlaying.value) {
             pause()
+          }
+          if (wasSmart && !smartSleepTimerService.isActive && !smartSleepTimerService.isExpiryPending.value && !isAmbientTailActive()) {
+            reconcileDefaultTimer()
           }
         }
 
@@ -250,26 +305,43 @@ class MediaRepository
     }
 
     private fun completePlaybackPreparation() {
-      if (player.isPlaying) progressPoller.start()
+      if (player.isPlaying && !isAmbientTailActive()) progressPoller.start()
 
       _isPlaybackReady.value = true
 
       val shouldPlay = playWhenReady
       playWhenReady = false
-      if (shouldPlay) play()
+      if (shouldPlay) {
+        mainThread.run {
+          if (isAmbientTailActive()) {
+            ambientTailController.stopAndRestorePausedBook(earlyStop = true)
+          }
+          play()
+        }
+      }
     }
 
     fun updateTimer(
       timerOption: TimerOption?,
       position: Double? = null,
     ) {
-      defaultTimerActivator.onTimerManuallySet(timerOption)
-      playingBook.value?.id?.let { preferences.savePerBookTimerOption(it, timerOption) }
-      cancelDefaultTimerRetry()
+      mainThread.run {
+        if (isAmbientTailActive()) {
+          suppressingAmbientReconcile = true
+          try {
+            ambientTailController.stopAndRestorePausedBook(earlyStop = true)
+          } finally {
+            suppressingAmbientReconcile = false
+          }
+        }
+        defaultTimerActivator.onTimerManuallySet(timerOption)
+        playingBook.value?.id?.let { preferences.savePerBookTimerOption(it, timerOption) }
+        cancelDefaultTimerRetry()
 
-      val applied = applyTimer(timerOption, position, activationSource = TimerActivationSource.MANUAL)
-      deferredTimer = timerOption.takeIf { !applied }?.let { DeferredTimer(playingBook.value?.id, it) }
-      if (!applied) scheduleDefaultTimerRetry()
+        val applied = applyTimer(timerOption, position, activationSource = TimerActivationSource.MANUAL)
+        deferredTimer = timerOption.takeIf { !applied }?.let { DeferredTimer(playingBook.value?.id, it) }
+        if (!applied) scheduleDefaultTimerRetry()
+      }
     }
 
     private fun applyTimer(
@@ -367,18 +439,31 @@ class MediaRepository
       val bookId = _playingBook.value?.id
       Timber.d("Clearing playing book: $bookId")
 
-      clearPreparedItem()
-      progressPoller.stop()
-      player.clear()
-
       _isPlaying.value = false
       _playingBook.value = null
       _finishedBook.value = null
+      clearPreparedItem()
+      progressPoller.stop()
+      mainThread.run {
+        smartSleepTimerService.cancelPendingExpiry()
+        ambientTailController.cancelWithoutRestore()
+        player.clear()
+      }
       preferences.clearPlayingItem(bookId)
     }
 
     fun clearFinishedBook() {
       _finishedBook.value = null
+    }
+
+    fun onBookOpened(bookId: String) {
+      mainThread.run {
+        if (_playingBook.value?.id == bookId && !_isPlaying.value && !isAmbientTailActive()) {
+          Timber.d("Resetting timer eligibility on paused book reopen: bookId=$bookId")
+          defaultTimerActivator.onNewBookPrepared()
+          reconcileDefaultTimer()
+        }
+      }
     }
 
     fun setTotalPosition(totalPosition: Double) {
@@ -397,15 +482,19 @@ class MediaRepository
     fun prepareAndPlay(book: DetailedItem) {
       Timber.d("prepareAndPlay: bookId=${book.id}, alreadyReady=${isPlaybackReady.value}")
 
-      when (isPlaybackReady.value) {
-        true -> {
+      if (isPlaybackReady.value && _playingBook.value?.same(book) == true) {
+        mainThread.run {
+          if (isAmbientTailActive()) {
+            ambientTailController.stopAndRestorePausedBook(earlyStop = true)
+          }
           play()
         }
-
-        false -> {
-          playWhenReady = true
-          startPreparingPlayback(book)
+      } else {
+        if (isPlaybackReady.value && _playingBook.value?.same(book) != true) {
+          clearPreparedItem()
         }
+        playWhenReady = true
+        startPreparingPlayback(book)
       }
     }
 
@@ -546,8 +635,27 @@ class MediaRepository
     }
 
     fun clearPreparedItem() {
+      resetPreparedState(sendCancelCommand = true)
+    }
+
+    fun onServiceDestroyed() {
+      mainThread.run {
+        progressPoller.stop()
+        suppressedByAmbientTail = false
+        _isPlaying.value = false
+        queueBuildingItemId = null
+        resetPreparedState(sendCancelCommand = false)
+      }
+    }
+
+    private fun resetPreparedState(sendCancelCommand: Boolean) {
       cancelDefaultTimerRetry()
-      clearActiveTimer()
+      if (sendCancelCommand) {
+        clearActiveTimer()
+      } else {
+        _timerOption.value = null
+        _timerRemaining.value = null
+      }
       // a choice made before any book existed still applies to the next one
       deferredTimer = deferredTimer?.takeIf { it.bookId == null }
 
@@ -586,6 +694,8 @@ class MediaRepository
           clearActiveTimer()
           deferredTimer = deferredTimer?.takeIf { it.bookId == null }
           defaultTimerActivator.onNewBookPrepared()
+        } else if (!_isPlaying.value && !isAmbientTailActive()) {
+          defaultTimerActivator.onNewBookPrepared()
         }
         _totalPosition.value = book.progress?.currentTime ?: 0.0
         _playingBook.value = book
@@ -595,6 +705,16 @@ class MediaRepository
         _isPlaybackReady.value = true
         playingBookmarks.refreshFromServerAsync()
         reconcileDefaultTimer()
+      } else if (!queueRebuildInFlight && !isAmbientTailActive() && (!_isPlaying.value || !_isPlaybackReady.value)) {
+        val wasReady = _isPlaybackReady.value
+        _isPlaybackReady.value = true
+        if (!_isPlaying.value) {
+          Timber.d("Resetting timer eligibility on paused session registration: bookId=${book.id}")
+          defaultTimerActivator.onNewBookPrepared()
+        }
+        if (!_isPlaying.value || !wasReady) {
+          reconcileDefaultTimer()
+        }
       }
     }
 
@@ -639,6 +759,11 @@ class MediaRepository
         }
 
         false -> {
+          cancelDefaultTimerRetry()
+          clearActiveTimer()
+          deferredTimer = deferredTimer?.takeIf { it.bookId == null }
+          defaultTimerActivator.onNewBookPrepared()
+
           _totalPosition.value = 0.0
           _isPlaying.value = false
 
@@ -732,11 +857,25 @@ class MediaRepository
      */
     private fun armDefaultTimerOnce(): Boolean {
       if (_timerOption.value != null) return false
-      if (!_isPlaying.value || isAmbientTailActive()) return false
+      if (!_isPlaying.value && !_isPlaybackReady.value) {
+        Timber.d("Skipping default timer arm: playback not ready")
+        return false
+      }
+      if (isAmbientTailActive()) {
+        Timber.d("Skipping default timer arm: ambient tail active")
+        return false
+      }
+      if (smartSleepTimerService.isExpiryPending.value) {
+        Timber.d("Skipping default timer arm: smart expiry pending")
+        return false
+      }
       // without a registered book we cannot tell the per-book option from the default
       val bookId = playingBook.value?.id ?: return false
 
-      if (!defaultTimerActivator.isEligible()) return false
+      if (!defaultTimerActivator.isEligible()) {
+        Timber.d("Skipping default timer arm: explicitly cancelled for current session (bookId=$bookId)")
+        return false
+      }
 
       deferredTimer?.let { deferred ->
         when (deferred.bookId == null || deferred.bookId == bookId) {
@@ -745,6 +884,9 @@ class MediaRepository
           }
 
           true -> {
+            if (deferred.option != SmartTimerOption && !_isPlaying.value) {
+              return false
+            }
             if (!applyTimer(deferred.option, activationSource = TimerActivationSource.MANUAL)) return false
             deferredTimer = null
             return true
@@ -752,18 +894,31 @@ class MediaRepository
         }
       }
 
-      return defaultTimerActivator.onPlaybackStarted(bookId) {
-        applyTimer(it, activationSource = TimerActivationSource.SCHEDULED)
+      if (!_isPlaying.value && preferences.getEffectiveTimerOption(bookId) != SmartTimerOption) {
+        return false
+      }
+
+      return defaultTimerActivator.onPlaybackStarted(bookId) { option ->
+        Timber.d("Arming default sleep timer: option=${timerOptionLogLabel(option)}, bookId=$bookId, isPlaying=${_isPlaying.value}")
+        applyTimer(option, activationSource = TimerActivationSource.SCHEDULED)
       }
     }
 
+    private fun timerOptionLogLabel(option: TimerOption): String =
+      when (option) {
+        is DurationTimerOption -> "DurationTimerOption"
+        CurrentEpisodeTimerOption -> "CurrentEpisodeTimerOption"
+        SmartTimerOption -> "SmartTimerOption"
+      }
+
     private fun reconcileDefaultTimer() {
       if (armDefaultTimerOnce()) return
-      if (defaultTimerActivator.isEligible()) scheduleDefaultTimerRetry()
+      if (_isPlaying.value && defaultTimerActivator.isEligible()) scheduleDefaultTimerRetry()
     }
 
     private fun scheduleDefaultTimerRetry() {
       cancelDefaultTimerRetry()
+      if (!_isPlaying.value) return
       if (_timerOption.value != null) return
       if (!defaultTimerActivator.isEligible()) return
       if (deferredTimer == null && preferences.getEffectiveTimerOption(playingBook.value?.id) == null) return
@@ -802,8 +957,8 @@ class MediaRepository
     }
 
     private fun isAmbientTailActive(): Boolean =
-      player.currentMediaId?.startsWith(AMBIENT_MEDIA_ID_PREFIX) == true ||
-        ambientTailController.isAmbientTailPlaying.value
+      ambientTailController.isAmbientTailPlaying.value ||
+        player.currentMediaId?.startsWith(AMBIENT_MEDIA_ID_PREFIX) == true
 
     fun refreshTimer() = adjustTimer(totalPosition.value)
 

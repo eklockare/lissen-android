@@ -27,12 +27,14 @@ import org.grakovne.lissen.domain.SmartSleepPhase
 import org.grakovne.lissen.domain.SmartTimerOption
 import org.grakovne.lissen.domain.TimerOption
 import org.grakovne.lissen.playback.MediaLibrarySessionProvider
+import org.grakovne.lissen.playback.MediaRepository
 import org.grakovne.lissen.playback.PlaybackCommand
 import org.grakovne.lissen.playback.PlaybackEvent
 import org.grakovne.lissen.playback.PlaybackEventBus
 import org.grakovne.lissen.playback.PlaybackGeometry
 import org.grakovne.lissen.playback.SleepTimerFadeService
 import org.grakovne.lissen.playback.isInRestartWindow
+import org.grakovne.lissen.playback.smart.ActiveMediaControllers
 import org.grakovne.lissen.playback.smart.AmbientTailController
 import org.grakovne.lissen.playback.smart.SmartSleepTimerService
 import timber.log.Timber
@@ -63,6 +65,12 @@ class PlaybackService : MediaLibraryService() {
 
   @Inject
   lateinit var smartSleepTimerService: SmartSleepTimerService
+
+  @Inject
+  lateinit var activeMediaControllers: ActiveMediaControllers
+
+  @Inject
+  lateinit var mediaRepository: MediaRepository
 
   private var session: MediaLibrarySession? = null
 
@@ -153,6 +161,10 @@ class PlaybackService : MediaLibraryService() {
     smartSleepTimerService.cancelPendingExpiry()
     smartSleepTimerService.stopSmartTimer()
     ambientTailController.cancelWithoutRestore()
+    playbackTimer.stopTimer()
+    sleepTimerFadeService.cancelFadeAndRestore()
+    activeMediaControllers.clear()
+    mediaRepository.onServiceDestroyed()
     playbackSynchronizationService.cancelSynchronization()
     playerServiceScope.cancel()
 
