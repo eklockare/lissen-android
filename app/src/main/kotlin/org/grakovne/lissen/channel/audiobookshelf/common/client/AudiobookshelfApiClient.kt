@@ -10,6 +10,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.Server
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.FinishedProgressRequest
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.LocalSessionSyncRequest
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.LocalSessionSyncResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.PlaybackSessionResponse
@@ -37,6 +38,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Headers
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -72,6 +74,18 @@ interface AudiobookshelfApiClient {
   @DELETE("api/me/progress/{progressId}")
   suspend fun dropLibraryItemProgress(
     @Path("progressId") progressId: String,
+  ): Response<Unit>
+
+  // QoLissen: one book, or many at once
+  @PATCH("api/me/progress/{itemId}")
+  suspend fun markLibraryItemFinished(
+    @Path("itemId") itemId: String,
+    @Body request: FinishedProgressRequest,
+  ): Response<Unit>
+
+  @PATCH("api/me/progress/batch/update")
+  suspend fun markLibraryItemsFinished(
+    @Body requests: List<FinishedProgressRequest>,
   ): Response<Unit>
 
   @GET("status")

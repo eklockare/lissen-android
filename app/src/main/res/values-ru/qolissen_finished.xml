@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="qol_finished_mark_book">Отметить прослушанной</string>
+  <string name="qol_finished_mark_series">Отметить серию прослушанной</string>
+  <string name="qol_finished_series_question">Отметить серию прослушанной?</string>
+  <string name="qol_finished_series_text">Все книги серии «%1$s» будут отмечены прослушанными на сервере и на этом устройстве.</string>
+  <string name="qol_finished_confirm">Отметить</string>
+  <string name="qol_finished_cancel">Отмена</string>
+  <string name="qol_finished_book_done">Книга отмечена прослушанной</string>
+  <plurals name="qol_finished_series_done">
+    <item quantity="one">Отмечена прослушанной %d книга</item>
+    <item quantity="few">Отмечены прослушанными %d книги</item>
+    <item quantity="many">Отмечены прослушанными %d книг</item>
+    <item quantity="other">Отмечены прослушанными %d книги</item>
+  </plurals>
+  <string name="qol_finished_series_nothing">Все книги серии уже прослушаны</string>
+  <string name="qol_finished_failed">Не удалось отметить прослушанной</string>
+</resources>

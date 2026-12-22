@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -60,7 +61,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import coil3.ImageLoader
 import coil3.request.ImageRequest
+import io.github.rosgardius.qolissen.a11y.rememberFocusAfterRemoval
 import io.github.rosgardius.qolissen.covers.coversShown
+import io.github.rosgardius.qolissen.downloads.ui.ActionSubject
+import io.github.rosgardius.qolissen.downloads.ui.BookAction
 import io.github.rosgardius.qolissen.downloads.ui.DownloadsBanner
 import io.github.rosgardius.qolissen.downloads.ui.rememberBookActions
 import io.github.rosgardius.qolissen.ui.Scaffold
@@ -126,6 +130,11 @@ fun GroupScreen(
 
   DownloadToasts(viewModel)
 
+  // waits for the progress of the books; gone once every book is finished
+  val markable = ref.kind == GroupKind.SERIES && state.facts.isNotEmpty() && !viewModel.offline() && !state.allFinished
+  val focusAfter = rememberFocusAfterRemoval(if (markable) setOf(MARK_TAG) else emptySet())
+  val seriesActions = rememberBookActions { focusAfter(MARK_TAG, DOWNLOAD_TAG) }
+
   Scaffold(
     topBar = { GroupTopBar(title = ref.title, onBack = navigation::goBack) },
     bottomBar = {
@@ -169,11 +178,27 @@ fun GroupScreen(
             modifier =
               Modifier
                 .padding(top = 8.dp, bottom = 4.dp)
-                .testTag("qolGroupDownload"),
+                .testTag(DOWNLOAD_TAG),
           ) {
             Icon(imageVector = Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.qol_groups_download_series))
+          }
+        }
+      }
+
+      if (markable && seriesActions != null) {
+        item(key = "finish") {
+          OutlinedButton(
+            onClick = { seriesActions.run(BookAction.MARK_SERIES_FINISHED, ActionSubject.Series(ref.id, ref.title)) },
+            modifier =
+              Modifier
+                .padding(bottom = 4.dp)
+                .testTag(MARK_TAG),
+          ) {
+            Icon(imageVector = Icons.Outlined.Done, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.qol_finished_mark_series))
           }
         }
       }
@@ -371,7 +396,7 @@ private fun GroupBookRow(
     imageLoader = imageLoader,
     onClick = { navigation.showPlayer(book.id, book.title, book.subtitle) },
     leading = item.sequence?.let { { SequenceLabel(number = it, widthReserve = sequenceWidth) } },
-    actions = actions?.book(book.id, book.title, book.series),
+    actions = actions?.book(book.id, book.title, book.series, finished = facts?.finished == true),
     metadata = {
       BookMetadataComposable(book, grouping)
 
@@ -512,3 +537,5 @@ private fun GroupKind.grouping(): LibraryGrouping =
   }
 
 private const val ANNOUNCE_DELAY_MS = 500L
+private const val DOWNLOAD_TAG = "qolGroupDownload"
+private const val MARK_TAG = "qolGroupFinish"

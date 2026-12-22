@@ -1,8 +1,5 @@
 package io.github.rosgardius.qolissen.recent
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.grakovne.lissen.channel.audiobookshelf.common.api.AudioBookShelfApiService
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
@@ -35,11 +32,7 @@ class ProgressReset
           is OperationResult.Error -> if (found.code == OperationError.NotFoundError) null else return false
         }
 
-      if (player.playingBook.value?.id == itemId) {
-        withContext(Dispatchers.Main) { player.clearPlayingBook() }
-        // the player reports its position once more as it stops
-        delay(PLAYER_SETTLE_MS)
-      }
+      player.closeBook(listOf(itemId))
 
       sessions.drop(sessions.fetch().filter { it.libraryItemId == itemId }.map { it.id })
 
@@ -55,8 +48,4 @@ class ProgressReset
         is OperationResult.Success -> true
         is OperationResult.Error -> deleted.code == OperationError.NotFoundError
       }
-
-    private companion object {
-      const val PLAYER_SETTLE_MS = 1_500L
-    }
   }

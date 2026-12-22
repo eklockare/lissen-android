@@ -1,4 +1,5 @@
 ## New
+- A book or a whole series can be marked as finished: a long press on it, or the button on the screen of the series. The position in the book is kept
 - The list of chapters in the player can be hidden in Settings → Appearance: the cover and the controls take the whole screen, the chapters open with the Chapters button
 
 ## Changed

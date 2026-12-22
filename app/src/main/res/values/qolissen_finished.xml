@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QoLissen: marking books as finished. Translated to Russian only; other languages fall back to English. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+  <string name="qol_finished_mark_book">Mark as finished</string>
+  <string name="qol_finished_mark_series">Mark series as finished</string>
+  <string name="qol_finished_series_question">Mark the series as finished?</string>
+  <string name="qol_finished_series_text">All books of “%1$s” will be marked as finished on the server and on this device.</string>
+  <string name="qol_finished_confirm">Mark</string>
+  <string name="qol_finished_cancel">Cancel</string>
+  <string name="qol_finished_book_done">Marked as finished</string>
+  <plurals name="qol_finished_series_done">
+    <item quantity="one">%d book marked as finished</item>
+    <item quantity="other">%d books marked as finished</item>
+  </plurals>
+  <string name="qol_finished_series_nothing">All books of the series are already finished</string>
+  <string name="qol_finished_failed">Could not mark as finished</string>
+</resources>

@@ -5,6 +5,8 @@ import io.github.rosgardius.qolissen.downloads.ui.BookAction.DELETE
 import io.github.rosgardius.qolissen.downloads.ui.BookAction.DOWNLOAD
 import io.github.rosgardius.qolissen.downloads.ui.BookAction.DOWNLOAD_REST
 import io.github.rosgardius.qolissen.downloads.ui.BookAction.DOWNLOAD_SERIES
+import io.github.rosgardius.qolissen.downloads.ui.BookAction.MARK_FINISHED
+import io.github.rosgardius.qolissen.downloads.ui.BookAction.MARK_SERIES_FINISHED
 import io.github.rosgardius.qolissen.downloads.ui.BookAction.RESET_PROGRESS
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -62,11 +64,11 @@ class BookActionsTest {
   fun `the snapshot gives each row its own state`() {
     val snapshot = DownloadsSnapshot(queued = setOf("q"), chapters = mapOf("p" to (1 to 3), "w" to (3 to 3)))
 
-    assertEquals(listOf(DOWNLOAD), snapshot.actions(ActionSubject.Book("new", "New", inSeries = false)))
-    assertEquals(listOf(DOWNLOAD_REST, DELETE), snapshot.actions(ActionSubject.Book("p", "Part", inSeries = false)))
-    assertEquals(listOf(DELETE), snapshot.actions(ActionSubject.Book("w", "Whole", inSeries = false)))
-    assertEquals(listOf(CANCEL), snapshot.actions(ActionSubject.Book("q", "Queued", inSeries = false)))
-    assertEquals(listOf(DOWNLOAD_SERIES), snapshot.actions(ActionSubject.Series("s", "Saga")))
+    assertEquals(listOf(DOWNLOAD, MARK_FINISHED), snapshot.actions(ActionSubject.Book("new", "New", inSeries = false)))
+    assertEquals(listOf(DOWNLOAD_REST, DELETE, MARK_FINISHED), snapshot.actions(ActionSubject.Book("p", "Part", inSeries = false)))
+    assertEquals(listOf(DELETE, MARK_FINISHED), snapshot.actions(ActionSubject.Book("w", "Whole", inSeries = false)))
+    assertEquals(listOf(CANCEL, MARK_FINISHED), snapshot.actions(ActionSubject.Book("q", "Queued", inSeries = false)))
+    assertEquals(listOf(DOWNLOAD_SERIES, MARK_SERIES_FINISHED), snapshot.actions(ActionSubject.Series("s", "Saga")))
     assertEquals(emptyList<BookAction>(), snapshot.copy(offline = true).actions(ActionSubject.Series("s", "Saga")))
   }
 
@@ -75,8 +77,15 @@ class BookActionsTest {
     val snapshot = DownloadsSnapshot(chapters = mapOf("w" to (3 to 3)))
     val card = ActionSubject.Book("w", "Whole", inSeries = null, continueListening = true)
 
-    assertEquals(listOf(DELETE, RESET_PROGRESS), snapshot.actions(card))
+    assertEquals(listOf(DELETE, MARK_FINISHED, RESET_PROGRESS), snapshot.actions(card))
     assertEquals(listOf(DELETE), snapshot.copy(offline = true).actions(card))
-    assertEquals(listOf(DELETE), snapshot.actions(card.copy(continueListening = false)))
+    assertEquals(listOf(DELETE, MARK_FINISHED), snapshot.actions(card.copy(continueListening = false)))
+  }
+
+  @Test
+  fun `a book known to be finished is not marked again`() {
+    val book = ActionSubject.Book("new", "New", inSeries = false, finished = true)
+
+    assertEquals(listOf(DOWNLOAD), DownloadsSnapshot().actions(book))
   }
 }

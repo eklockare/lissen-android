@@ -33,7 +33,7 @@ fun SeriesComposable(
   onPrefetch: () -> Unit,
   viewSettings: LibraryViewSettings = LibraryViewSettings(),
 ) {
-  // QoLissen: the long press downloads the series
+  // QoLissen: the long press opens the actions of the series
   val actions = rememberBookActions()
 
   LibraryGroupComposable(

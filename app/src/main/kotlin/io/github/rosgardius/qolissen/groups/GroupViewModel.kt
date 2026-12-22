@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.rosgardius.qolissen.finished.FinishedMarks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,9 @@ data class GroupState(
   val items: List<GroupItem> = emptyList(),
   val facts: Map<String, BookFacts> = emptyMap(),
 ) {
+  val allFinished: Boolean
+    get() = items.isNotEmpty() && items.all { facts[it.book.id]?.finished == true }
+
   val totals: GroupTotals?
     get() {
       if (items.isEmpty() || items.any { it !is GroupItem.BookItem }) return null
@@ -99,6 +103,7 @@ class GroupViewModel
     private val factsSource: GroupFactsSource,
     private val localCache: LocalCacheRepository,
     private val cachingRegistry: CachingSessionRegistry,
+    finishedMarks: FinishedMarks,
   ) : ViewModel() {
     val ref: GroupRef? = savedStateHandle.groupRef()
 
@@ -109,6 +114,14 @@ class GroupViewModel
     val downloads: SharedFlow<DownloadOutcome> = _downloads.asSharedFlow()
 
     private var refreshJob: Job? = null
+
+    init {
+      viewModelScope.launch {
+        finishedMarks.marked.collect { ids ->
+          _state.update { it.copy(facts = it.facts.mapValues { (id, facts) -> if (id in ids) facts.copy(finished = true) else facts }) }
+        }
+      }
+    }
 
     /** Fetches the books and their progress again: called whenever the screen is shown. */
     fun refresh() {

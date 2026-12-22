@@ -206,6 +206,7 @@ interface CachedBookDao {
     """
         SELECT * FROM detailed_books
         INNER JOIN media_progress ON detailed_books.id = media_progress.bookId WHERE (libraryId IS NULL OR libraryId = :libraryId)
+        AND media_progress.isFinished = 0
         ORDER BY media_progress.lastUpdate DESC
         LIMIT 10
     """,

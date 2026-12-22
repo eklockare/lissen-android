@@ -37,6 +37,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.rosgardius.qolissen.downloads.DownloadControl
 import io.github.rosgardius.qolissen.downloads.DownloadQueue
 import io.github.rosgardius.qolissen.downloads.SeriesDownloads
+import io.github.rosgardius.qolissen.finished.FinishedMarks
 import io.github.rosgardius.qolissen.recent.ProgressReset
 import io.github.rosgardius.qolissen.ui.ConfirmDialog
 import io.github.rosgardius.qolissen.ui.LocalHiltAvailable
@@ -63,7 +64,7 @@ import org.grakovne.lissen.ui.components.LissenModalBottomSheet
 import javax.inject.Inject
 
 /** What the long press on a book or a series offers. */
-enum class BookAction { DOWNLOAD, DOWNLOAD_REST, CANCEL, DOWNLOAD_SERIES, DELETE, RESET_PROGRESS }
+enum class BookAction { DOWNLOAD, DOWNLOAD_REST, CANCEL, DOWNLOAD_SERIES, DELETE, MARK_FINISHED, MARK_SERIES_FINISHED, RESET_PROGRESS }
 
 /** The state of a book's download. [inSeries] null: not known until the book is fetched. */
 data class BookDownloadState(
@@ -100,6 +101,8 @@ sealed interface ActionSubject {
     val inSeries: Boolean?,
     /** A card of "Continue listening": its progress can be reset there. */
     val continueListening: Boolean = false,
+    /** True only where the row knows it (the group screens). */
+    val finished: Boolean = false,
   ) : ActionSubject
 
   data class Series(
@@ -125,11 +128,14 @@ data class DownloadsSnapshot(
     when (subject) {
       is ActionSubject.Book -> {
         state(subject).actions +
-          listOfNotNull(BookAction.RESET_PROGRESS.takeIf { subject.continueListening && offline.not() })
+          listOfNotNull(
+            BookAction.MARK_FINISHED.takeIf { subject.finished.not() && offline.not() },
+            BookAction.RESET_PROGRESS.takeIf { subject.continueListening && offline.not() },
+          )
       }
 
       is ActionSubject.Series -> {
-        listOfNotNull(BookAction.DOWNLOAD_SERIES.takeIf { offline.not() })
+        listOf(BookAction.DOWNLOAD_SERIES, BookAction.MARK_SERIES_FINISHED).filter { offline.not() }
       }
     }
 }
@@ -147,7 +153,13 @@ class BookActionsViewModel
     private val series: SeriesDownloads,
     private val preferences: LibraryPreferences,
     private val progressReset: ProgressReset,
+    private val finishedMarks: FinishedMarks,
   ) : ViewModel() {
+    /** Marked books whose cards "Continue listening" may still show. */
+    val leftRecent: StateFlow<Set<String>> = finishedMarks.leftRecent
+
+    fun onRecentDropped(itemIds: Set<String>) = finishedMarks.onRecentDropped(itemIds)
+
     private val chapters =
       database.invalidationTracker
         .createFlow(CHAPTERS_TABLE)
@@ -186,6 +198,10 @@ class BookActionsViewModel
           downloadSeries(subject)
         }
 
+        action == BookAction.MARK_SERIES_FINISHED -> {
+          (subject as? ActionSubject.Series)?.let { markSeries(it) }
+        }
+
         subject !is ActionSubject.Book -> {
           null
         }
@@ -197,8 +213,15 @@ class BookActionsViewModel
 
         action == BookAction.RESET_PROGRESS -> {
           when (progressReset.reset(subject.itemId)) {
-            true -> Message(R.string.qol_progress_reset_done, removed = subject.itemId)
+            true -> Message(R.string.qol_progress_reset_done, progressChanged = true)
             false -> Message(R.string.qol_progress_reset_failed)
+          }
+        }
+
+        action == BookAction.MARK_FINISHED -> {
+          when (finishedMarks.markBook(subject.itemId, fromCard = subject.continueListening)) {
+            FinishedMarks.Outcome.Failed -> Message(R.string.qol_finished_failed)
+            else -> Message(R.string.qol_finished_book_done, progressChanged = true)
           }
         }
 
@@ -213,6 +236,16 @@ class BookActionsViewModel
           }
         }
       }
+
+    private suspend fun markSeries(subject: ActionSubject.Series): Message {
+      val libraryId = preferences.getPreferredLibrary()?.id ?: return Message(R.string.qol_finished_failed)
+
+      return when (val outcome = finishedMarks.markSeries(libraryId, subject.seriesId)) {
+        is FinishedMarks.Outcome.Marked -> Message(R.plurals.qol_finished_series_done, outcome.books, progressChanged = true)
+        FinishedMarks.Outcome.NothingToDo -> Message(R.string.qol_finished_series_nothing, progressChanged = true)
+        FinishedMarks.Outcome.Failed -> Message(R.string.qol_finished_failed)
+      }
+    }
 
     private suspend fun downloadSeries(subject: ActionSubject): Message {
       val libraryId = preferences.getPreferredLibrary()?.id ?: return Message(R.string.qol_groups_download_failed)
@@ -242,8 +275,8 @@ class BookActionsViewModel
     data class Message(
       val text: Int,
       val count: Int? = null,
-      /** The book whose card leaves "Continue listening": its progress is gone. */
-      val removed: String? = null,
+      /** The progress was reset or the books marked as finished: their cards leave "Continue listening". */
+      val progressChanged: Boolean = false,
     )
 
     private companion object {
@@ -302,7 +335,14 @@ class BookActions internal constructor(
     itemId: String,
     title: String,
     series: String?,
-  ) = row(ActionSubject.Book(itemId, title, inSeries = series.isNullOrBlank().not()))
+    finished: Boolean = false,
+  ) = row(ActionSubject.Book(itemId, title, inSeries = series.isNullOrBlank().not(), finished = finished))
+
+  /** An action asked for outside the sheet, by a button of the screen. */
+  fun run(
+    action: BookAction,
+    subject: ActionSubject,
+  ) = onRun(action, subject)
 }
 
 private data class Target(
@@ -316,10 +356,10 @@ fun continueListeningTag(itemId: String) = "$CONTINUE_LISTENING_TAG$itemId"
 
 /**
  * Null where books have no actions (a podcast library). Shows the sheet of the row it opened, and asks before an action
- * that cannot be undone. [onProgressReset] gets the book whose progress was reset.
+ * that cannot be undone. [onProgressChanged] gets what had its progress reset or was marked as finished.
  */
 @Composable
-fun rememberBookActions(onProgressReset: (String) -> Unit = {}): BookActions? {
+fun rememberBookActions(onProgressChanged: (ActionSubject) -> Unit = {}): BookActions? {
   if (LocalHiltAvailable.current.not()) return null
 
   val viewModel: BookActionsViewModel = hiltViewModel()
@@ -332,19 +372,19 @@ fun rememberBookActions(onProgressReset: (String) -> Unit = {}): BookActions? {
   val names = BookAction.entries.associateWith { stringResource(it.text) }
   var target by remember { mutableStateOf<Target?>(null) }
   var asking by remember { mutableStateOf<Pair<BookAction, ActionSubject>?>(null) }
-  val onRemoved by rememberUpdatedState(onProgressReset)
+  val onChanged by rememberUpdatedState(onProgressChanged)
 
   val perform: (BookAction, ActionSubject) -> Unit = { action, subject ->
     scope.launch {
       val message = viewModel.run(action, subject) ?: return@launch
-      message.removed?.let(onRemoved)
+      if (message.progressChanged) onChanged(subject)
       announce(context, message)
     }
   }
 
   val run: (BookAction, ActionSubject) -> Unit = { action, subject ->
     when (action) {
-      BookAction.RESET_PROGRESS -> asking = action to subject
+      BookAction.RESET_PROGRESS, BookAction.MARK_SERIES_FINISHED -> asking = action to subject
       else -> perform(action, subject)
     }
   }
@@ -374,13 +414,15 @@ fun rememberBookActions(onProgressReset: (String) -> Unit = {}): BookActions? {
   }
 
   asking?.let { (action, subject) ->
+    val series = action == BookAction.MARK_SERIES_FINISHED
+
     ConfirmDialog(
-      title = stringResource(R.string.qol_progress_reset_question),
-      text = stringResource(R.string.qol_progress_reset_text, subject.title),
-      confirm = stringResource(R.string.qol_progress_reset_confirm),
+      title = stringResource(if (series) R.string.qol_finished_series_question else R.string.qol_progress_reset_question),
+      text = stringResource(if (series) R.string.qol_finished_series_text else R.string.qol_progress_reset_text, subject.title),
+      confirm = stringResource(if (series) R.string.qol_finished_confirm else R.string.qol_progress_reset_confirm),
       onConfirm = { perform(action, subject) },
       onDismiss = { asking = null },
-      dismiss = stringResource(R.string.qol_progress_reset_cancel),
+      dismiss = stringResource(if (series) R.string.qol_finished_cancel else R.string.qol_progress_reset_cancel),
     )
   }
 
@@ -466,6 +508,8 @@ private val BookAction.text: Int
       BookAction.CANCEL -> R.string.qol_book_actions_cancel
       BookAction.DOWNLOAD_SERIES -> R.string.qol_groups_download_series
       BookAction.DELETE -> R.string.qol_book_actions_delete
+      BookAction.MARK_FINISHED -> R.string.qol_finished_mark_book
+      BookAction.MARK_SERIES_FINISHED -> R.string.qol_finished_mark_series
       BookAction.RESET_PROGRESS -> R.string.qol_progress_reset
     }
 

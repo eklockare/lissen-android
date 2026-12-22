@@ -67,7 +67,8 @@ class GroupFactsSource
 
           val duration =
             durations[id]
-              ?: remote?.takeIf { it.progress > 0.0 }?.let { it.currentTime / it.progress }
+              // a book marked as finished keeps its position, which tells nothing of the length then
+              ?: remote?.takeIf { it.progress > 0.0 && it.isFinished.not() }?.let { it.currentTime / it.progress }
               ?: localCache.fetchBook(id)?.duration()
               ?: return@mapNotNull null
 
