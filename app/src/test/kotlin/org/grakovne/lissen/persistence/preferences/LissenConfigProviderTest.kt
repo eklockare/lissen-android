@@ -5,8 +5,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.grakovne.lissen.domain.RewindOnPauseSettings
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
@@ -40,13 +42,74 @@ class LissenConfigProviderTest {
       assertTrue(json.contains("\"colorScheme\":\"DARK\""))
       assertTrue(json.contains("\"playbackSpeed\":1.5"))
     }
+
+    @Test
+    fun `exportConfigToTempFile writes into noBackupFilesDir export_tmp outside cacheDir and sweeps stale temp files`(
+      @TempDir rootDir: File,
+    ) {
+      val cacheDir = File(rootDir, "cache").apply { mkdirs() }
+      val noBackupDir = File(rootDir, "no_backup").apply { mkdirs() }
+      val exportTmpDir = File(noBackupDir, "export_tmp").apply { mkdirs() }
+      val staleTemp = File(exportTmpDir, "lissen_config_stale123.json").apply { writeText("stale") }
+      val unrelatedFile = File(exportTmpDir, "keep.txt").apply { writeText("keep") }
+
+      every { context.cacheDir } returns cacheDir
+      every { context.noBackupFilesDir } returns noBackupDir
+      every { backupManager.exportSettings() } returns SettingsBackup(colorScheme = "BLACK", playbackSpeed = 1.25f)
+
+      val exported = provider.exportConfigToTempFile()
+
+      assertTrue(exported.isFile)
+      assertEquals(exportTmpDir.canonicalPath, exported.parentFile?.canonicalPath)
+      assertTrue(exported.name.startsWith("lissen_config_"))
+      assertTrue(exported.name.endsWith(".json"))
+      assertFalse(staleTemp.exists())
+      assertTrue(unrelatedFile.exists())
+      assertEquals(emptyList<File>(), cacheDir.listFiles()?.toList().orEmpty())
+
+      val json = exported.readText()
+      assertTrue(json.contains("\"colorScheme\":\"BLACK\""))
+      assertTrue(json.contains("\"playbackSpeed\":1.25"))
+      assertEquals("lissen-settings.json", LissenConfigProvider.FILE_CONFIG_NAME)
+    }
+
+    @Test
+    fun `exportConfigToTempFile deletes partial temp file and rethrows when serialization fails`(
+      @TempDir noBackupDir: File,
+    ) {
+      every { context.noBackupFilesDir } returns noBackupDir
+      every { backupManager.exportSettings() } throws IllegalStateException("prefs read failure")
+
+      val failure = assertThrows(IllegalStateException::class.java) { provider.exportConfigToTempFile() }
+
+      assertEquals("prefs read failure", failure.message)
+      val leftovers = File(noBackupDir, "export_tmp").listFiles()?.toList().orEmpty()
+      assertEquals(emptyList<File>(), leftovers)
+    }
+
+    @Test
+    fun `clearTempFiles sweeps lissen_config temp files while preserving unrelated files`(
+      @TempDir noBackupDir: File,
+    ) {
+      val exportTmpDir = File(noBackupDir, "export_tmp").apply { mkdirs() }
+      val temp1 = File(exportTmpDir, "lissen_config_1.json").apply { writeText("{}") }
+      val temp2 = File(exportTmpDir, "lissen_config_2.json").apply { writeText("{}") }
+      val unrelated = File(exportTmpDir, "other.txt").apply { writeText("keep") }
+      every { context.noBackupFilesDir } returns noBackupDir
+
+      provider.clearTempFiles()
+
+      assertFalse(temp1.exists())
+      assertFalse(temp2.exists())
+      assertTrue(unrelated.exists())
+    }
   }
 
   @Nested
   inner class Import {
     @Test
-    fun `importConfig parses valid json and imports it`() {
-      val result = provider.importConfig("""{"schemaVersion":1,"colorScheme":"DARK"}""")
+    fun `importConfig parses valid json with optional UTF-8 BOM and imports it`() {
+      val result = provider.importConfig("\uFEFF{\"schemaVersion\":1,\"colorScheme\":\"DARK\"}")
 
       assertTrue(result)
       verify { backupManager.importSettings(match { it.colorScheme == "DARK" }) }
