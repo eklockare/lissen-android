@@ -2,7 +2,11 @@ package org.grakovne.lissen.playback.service
 
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CompletableDeferred
@@ -17,11 +21,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.grakovne.lissen.channel.common.OperationError
+import org.grakovne.lissen.common.RunningComponent
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
 import org.grakovne.lissen.persistence.preferences.SessionPreferences
+import org.grakovne.lissen.playback.PlaybackGeometry
 import org.grakovne.lissen.playback.service.PlaybackService.Companion.CHAPTER_START_MS
 import org.grakovne.lissen.playback.smart.isAmbientMediaActive
 import timber.log.Timber
@@ -37,13 +43,16 @@ class PlaybackSynchronizationService
     private val mediaProvider: LissenMediaProvider,
     private val sharedPreferences: SessionPreferences,
     private val syncState: SyncStateStore,
-  ) {
+  ) : RunningComponent {
     private var listeningMark = ListeningMark(playingSince = null, unsyncedMs = 0)
     private val serviceScope = MainScope()
 
     @VisibleForTesting
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     private var syncJob: Job? = null
+    private var foregroundRefreshJob: Job? = null
+    private var refreshSeekTarget: Pair<Int, Long>? = null
+    private var refreshAdoptedPosition: Pair<Int, Long>? = null
     private val syncRunner = CoalescingRunner<SyncSnapshot>()
 
     @Volatile
@@ -73,6 +82,10 @@ class PlaybackSynchronizationService
             }
           }
 
+          override fun onPlayerError(error: PlaybackException) {
+            refreshSeekTarget = null
+          }
+
           override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -81,6 +94,27 @@ class PlaybackSynchronizationService
             if (exoPlayer.isAmbientMediaActive() || syncSuspendedForFlush) return
             // a queue swap and the prepare seek's adjustment carry other reasons
             if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            // the foreground refresh seeks to a position the server already has: reporting it
+            // back would open a session for nothing and could drop a finished mark. The
+            // position stays adopted until the player leaves it, so the events the seek
+            // itself raises do not sync it either. Media3 may clamp a target slightly past
+            // the decoded item duration to the item end, so match clamped targets too.
+            val pendingTarget = refreshSeekTarget
+            val landedPosition = newPosition.mediaItemIndex to newPosition.positionMs
+            val matchesExact = pendingTarget == landedPosition
+            val matchesClampedEnd =
+              pendingTarget != null &&
+                pendingTarget.first == newPosition.mediaItemIndex &&
+                exoPlayer.duration != C.TIME_UNSET &&
+                newPosition.positionMs >= (exoPlayer.duration - REFRESH_SEEK_CLAMP_TOLERANCE_MS).coerceAtLeast(0L) &&
+                pendingTarget.second >= newPosition.positionMs
+            if (matchesExact || matchesClampedEnd) {
+              refreshAdoptedPosition = landedPosition
+              refreshSeekTarget = null
+              return
+            }
+            refreshSeekTarget = null
+            refreshAdoptedPosition = null
             syncState.update { it.engage() }
             // a seek while buffering raises no other event
             handleSyncEvent()
@@ -89,11 +123,133 @@ class PlaybackSynchronizationService
       )
     }
 
+    override fun onCreate() {
+      ProcessLifecycleOwner
+        .get()
+        .lifecycle
+        .addObserver(
+          LifecycleEventObserver { _, event ->
+            when (event) {
+              Lifecycle.Event.ON_START -> {
+                onForeground()
+              }
+
+              Lifecycle.Event.ON_STOP -> {
+                onBackground()
+              }
+
+              else -> {}
+            }
+          },
+        )
+    }
+
+    @VisibleForTesting
+    internal fun onForeground() {
+      if (foregroundRefreshJob?.isActive == true) return
+      foregroundRefreshJob = serviceScope.launch { refreshPausedProgress() }
+    }
+
+    @VisibleForTesting
+    internal fun onBackground() {
+      foregroundRefreshJob?.cancel()
+    }
+
+    // The loaded queue stays in place while the process lives, so a book listened to on
+    // another device in the meantime would otherwise resume from this stale position and
+    // sync it back. Only a paused queue is pulled forward, and only to a position the
+    // server reports ahead of the player's: a cached or stale answer must never rewind
+    // the player. The fetch itself never blocks playback, and a seek made while it runs
+    // leaves the position alone.
+    private suspend fun refreshPausedProgress() {
+      val item = syncState.value.item ?: return
+      if (exoPlayer.isPlaying || exoPlayer.playWhenReady) return
+      if (exoPlayer.playbackState == Player.STATE_IDLE) return
+      if (exoPlayer.isAmbientMediaActive() || syncSuspendedForFlush) return
+      val snapshot = currentPosition(item) ?: return
+
+      val refreshed =
+        withContext(ioDispatcher) { mediaProvider.fetchBookFromServer(item.id, item.libraryType) }.fold(
+          onSuccess = { it },
+          onFailure = { null },
+        ) ?: return
+      val refreshedProgress = refreshed.progress?.takeIf { refreshed.id == item.id } ?: return
+      val translatedPosition = translateToLoadedTimeline(refreshed, item, refreshedProgress.currentTime)
+      val isForward =
+        translatedPosition != null &&
+          translatedPosition - snapshot.totalPosition > PROGRESS_REFRESH_THRESHOLD_S
+      if (!refreshedProgress.isFinished && !isForward) return
+
+      if (
+        syncState.value.item?.id != item.id ||
+        exoPlayer.isPlaying ||
+        exoPlayer.playWhenReady ||
+        exoPlayer.playbackState == Player.STATE_IDLE ||
+        exoPlayer.isAmbientMediaActive() ||
+        syncSuspendedForFlush
+      ) {
+        return
+      }
+      if (currentPosition(item) != snapshot) return
+
+      val target =
+        if (isForward) {
+          PlaybackGeometry.resolveSeek(item, from = snapshot.totalPosition, to = translatedPosition)
+        } else {
+          null
+        }
+      if (target != null && target.totalPosition - snapshot.totalPosition > PROGRESS_REFRESH_THRESHOLD_S) {
+        Timber.d("Foreground refresh: seeking ${item.id} from ${snapshot.totalPosition.toInt()}s to ${target.totalPosition.toInt()}s")
+        val adoptedProgress = refreshedProgress.copy(currentTime = target.totalPosition)
+        syncState.update { state -> state.copy(item = state.item?.copy(progress = adoptedProgress)) }
+        refreshSeekTarget = target.chapterIndex to target.chapterPositionMs
+        exoPlayer.seekTo(target.chapterIndex, target.chapterPositionMs)
+      } else if (refreshedProgress.isFinished) {
+        Timber.d("Foreground refresh: adopting finished progress for ${item.id}")
+        val adoptedProgress = refreshedProgress.copy(currentTime = translatedPosition ?: snapshot.totalPosition)
+        syncState.update { state -> state.copy(item = state.item?.copy(progress = adoptedProgress)) }
+        refreshAdoptedPosition = snapshot.chapterIndex to snapshot.positionMs
+      }
+    }
+
+    private fun translateToLoadedTimeline(
+      refreshed: DetailedItem,
+      loaded: DetailedItem,
+      refreshedTotalPosition: Double,
+    ): Double? {
+      if (refreshed.chapters.isEmpty() || loaded.chapters.isEmpty()) return null
+      val refreshedProgress = PlaybackGeometry.chapterProgress(refreshed, refreshedTotalPosition)
+      val refreshedChapter = refreshed.chapters.getOrNull(refreshedProgress.index) ?: return null
+      val loadedChapter = loaded.chapters.find { it.id == refreshedChapter.id } ?: return null
+      val offset = refreshedProgress.position.coerceIn(0.0, loadedChapter.duration.coerceAtLeast(0.0))
+      return loadedChapter.start + offset
+    }
+
+    // The queue index and the file position in milliseconds, compared exactly: both are
+    // integers and stay put while paused. The total position is derived from the queue
+    // itself, not from item metadata, whose extras a media source may drop.
+    private data class PositionSnapshot(
+      val chapterIndex: Int,
+      val positionMs: Long,
+      val totalPosition: Double,
+    )
+
+    private fun currentPosition(item: DetailedItem): PositionSnapshot? =
+      exoPlayer.currentMediaItem?.let {
+        PositionSnapshot(
+          chapterIndex = exoPlayer.currentMediaItemIndex,
+          positionMs = exoPlayer.currentPosition,
+          totalPosition = PlaybackGeometry.totalPosition(item, exoPlayer.currentMediaItemIndex, exoPlayer.currentPosition / 1000.0),
+        )
+      }
+
     fun startPlaybackSynchronization(item: DetailedItem) {
       Timber.d("Starting playback synchronization for ${item.id}")
       syncSuspendedForFlush = false
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      refreshSeekTarget = null
+      refreshAdoptedPosition = null
       syncState.update { it.start(item) }
       listeningMark = listeningMark.copy(playingSince = null)
     }
@@ -103,6 +259,8 @@ class PlaybackSynchronizationService
       syncSuspendedForFlush = false
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      refreshSeekTarget = null
+      refreshAdoptedPosition = null
       listeningMark = listeningMark.copy(playingSince = null)
       syncState.update { it.cancel() }
     }
@@ -111,6 +269,8 @@ class PlaybackSynchronizationService
       syncSuspendedForFlush = true
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      refreshSeekTarget = null
+      refreshAdoptedPosition = null
     }
 
     private fun handleSyncEvent() {
@@ -144,6 +304,8 @@ class PlaybackSynchronizationService
       syncSuspendedForFlush = true
       serviceScope.coroutineContext.cancelChildren()
       syncJob = null
+      refreshSeekTarget = null
+      refreshAdoptedPosition = null
 
       if (item.chapters.isEmpty()) return
 
@@ -219,6 +381,17 @@ class PlaybackSynchronizationService
       if (!syncState.value.engaged) {
         Timber.d("Skipping sync for ${currentItem.id}: the queue is still where it was prepared")
         return
+      }
+
+      // a refresh seek has not landed yet: reporting the position before it would write
+      // the stale one back over the server's newer progress
+      if (refreshSeekTarget != null) return
+
+      // parked on the position the refresh just adopted from the server: nothing to report
+      // until the player leaves it
+      if (refreshAdoptedPosition != null) {
+        if (currentPosition(currentItem)?.let { it.chapterIndex to it.positionMs } == refreshAdoptedPosition) return
+        refreshAdoptedPosition = null
       }
 
       val snapshot =
@@ -383,6 +556,9 @@ private data class ReportedChapter(
 
 internal const val SYNC_INTERVAL_LONG = 45_000L
 internal const val SYNC_INTERVAL_SHORT = 5_000L
+
+private const val PROGRESS_REFRESH_THRESHOLD_S = 2.0
+private const val REFRESH_SEEK_CLAMP_TOLERANCE_MS = 1_000L
 
 private const val SHORT_SYNC_WINDOW_MS = 90_000L
 

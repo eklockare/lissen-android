@@ -69,6 +69,8 @@ class LibraryViewModel
         prefetchDistance = PAGE_SIZE,
       )
 
+    private val searchPageConfig = searchPagingConfig()
+
     fun getPager(isSearchRequested: Boolean) =
       when (isSearchRequested) {
         true -> searchPager
@@ -83,7 +85,7 @@ class LibraryViewModel
         Pair(token, requested)
       }.flatMapLatest { (token, _) ->
         Pager(
-          config = pageConfig,
+          config = searchPageConfig,
           pagingSourceFactory = {
             val source =
               LibrarySearchPagingSource(
@@ -233,9 +235,19 @@ class LibraryViewModel
     companion object {
       private const val EMPTY_SEARCH = ""
       private const val PAGE_SIZE = 20
-      private const val PAGE_SEARCH_SIZE = 50
-      private const val SEARCH_DEBOUNCE_MILLIS = 300L
+      private const val PAGE_SEARCH_SIZE = 20
+      private const val SEARCH_DEBOUNCE_MILLIS = 600L
       private const val MAX_CONCURRENT_PREFETCH = 3
+
+      // The author-expansion page fans out to one request per author, so it loads only once the
+      // last result is on screen. prefetchDistance must stay at least 1: Paging skips an append
+      // while presentedItemsBeyondAnchor >= prefetchDistance, so 0 would never load it.
+      internal fun searchPagingConfig() =
+        PagingConfig(
+          pageSize = PAGE_SEARCH_SIZE,
+          initialLoadSize = PAGE_SEARCH_SIZE,
+          prefetchDistance = 1,
+        )
     }
   }
 

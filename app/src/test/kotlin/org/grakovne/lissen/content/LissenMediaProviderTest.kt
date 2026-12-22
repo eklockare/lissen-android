@@ -484,6 +484,56 @@ class LissenMediaProviderTest {
   }
 
   @Nested
+  inner class FetchBookFromServer {
+    @Test
+    fun `goes to the channel even when force cache is enabled`() =
+      runBlocking {
+        val item = detailedItem("book-1")
+        every { preferences.isForceCache() } returns true
+        coEvery { localCacheRepository.fetchBook("book-1") } returns detailedItem("book-1").copy(progress = MediaProgress(1.0, false, 1L))
+        coEvery { mediaChannel.fetchBook("book-1") } returns OperationResult.Success(item)
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns null
+
+        val result = provider.fetchBookFromServer("book-1")
+
+        assertInstanceOf(OperationResult.Success::class.java, result)
+        coVerify { mediaChannel.fetchBook("book-1") }
+        coVerify(exactly = 0) { localCacheRepository.fetchBook(any()) }
+      }
+
+    @Test
+    fun `returns Error instead of falling back to the cached book`() =
+      runBlocking {
+        every { preferences.isForceCache() } returns false
+        coEvery { mediaChannel.fetchBook("book-1") } returns OperationResult.Error(OperationError.NetworkError)
+        coEvery { localCacheRepository.fetchBook("book-1") } returns detailedItem("book-1")
+
+        val result = provider.fetchBookFromServer("book-1")
+
+        assertInstanceOf(OperationResult.Error::class.java, result)
+        assertEquals(OperationError.NetworkError, (result as OperationResult.Error).code)
+        coVerify(exactly = 0) { localCacheRepository.fetchBook(any()) }
+      }
+
+    @Test
+    fun `preserves finished progress for foreground refresh`() =
+      runBlocking {
+        val item =
+          detailedItem(
+            chapters = listOf(chapter("c0", 0, 100.0)),
+            progress = MediaProgress(currentTime = 100.0, isFinished = true, lastUpdate = 2_000L),
+          )
+        coEvery { mediaChannel.fetchBook("book-1") } returns OperationResult.Success(item)
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns null
+
+        val result = provider.fetchBookFromServer("book-1") as OperationResult.Success
+
+        assertEquals(true, result.data.progress?.isFinished)
+        assertEquals(100.0, result.data.progress?.currentTime)
+      }
+  }
+
+  @Nested
   inner class LatestProgress {
     private val item = detailedItem("book-1", chapters = listOf(chapter("c0", 0, 100.0), chapter("c1", 1, 100.0)))
 

@@ -174,6 +174,24 @@ class LissenMediaProvider
       )
     }
 
+    suspend fun searchBooksByAuthors(
+      libraryId: String,
+      query: String,
+      limit: Int,
+      excludeIds: Set<String> = emptySet(),
+    ): OperationResult<List<Book>> =
+      when (preferences.isForceCache()) {
+        // The local search already covers authors; there is no second page to fetch.
+        true -> {
+          OperationResult.Success(emptyList())
+        }
+
+        false -> {
+          providePreferredChannel()
+            .searchBooksByAuthors(libraryId = libraryId, query = query, limit = limit, excludeIds = excludeIds)
+        }
+      }
+
     suspend fun fetchBooks(
       libraryId: String,
       pageSize: Int,
@@ -379,6 +397,17 @@ class LissenMediaProvider
       return fetched.flatMap { prepareForPlayback(it) }
     }
 
+    /** Server-only fetch for the foreground refresh: no force-cache short-circuit, no cached fallback. */
+    suspend fun fetchBookFromServer(
+      bookId: String,
+      libraryType: LibraryType? = null,
+    ): OperationResult<DetailedItem> =
+      provideChannelFor(libraryType)
+        .fetchBook(bookId)
+        .map { ChapterOrdering.canonical(it) }
+        .map { mergeLocalItemProgress(it) }
+        .flatMap { prepareForPlayback(it, preserveFinishedProgress = true) }
+
     private suspend fun fetchCachedBook(bookId: String): OperationResult<DetailedItem>? =
       localCacheRepository.fetchBook(bookId)?.let { OperationResult.Success(it) }
 
@@ -389,8 +418,13 @@ class LissenMediaProvider
         .let { prepareForPlayback(it) }
         .fold(onSuccess = { it }, onFailure = { item })
 
-    private suspend fun prepareForPlayback(canonical: DetailedItem): OperationResult<DetailedItem> =
-      moveToAvailableChapter(applyOrdering(reconcileAvailability(canonical.normalizedChapters()))).map { trimProgress(it) }
+    private suspend fun prepareForPlayback(
+      canonical: DetailedItem,
+      preserveFinishedProgress: Boolean = false,
+    ): OperationResult<DetailedItem> =
+      moveToAvailableChapter(applyOrdering(reconcileAvailability(canonical.normalizedChapters()))).map {
+        trimProgress(it, preserveFinishedProgress = preserveFinishedProgress)
+      }
 
     private fun DetailedItem.normalizedChapters(): DetailedItem =
       chapters
@@ -576,13 +610,26 @@ class LissenMediaProvider
         }
     }
 
-    private fun trimProgress(detailedItem: DetailedItem): DetailedItem {
+    private fun trimProgress(
+      detailedItem: DetailedItem,
+      preserveFinishedProgress: Boolean = false,
+    ): DetailedItem {
       val progress = detailedItem.progress ?: return detailedItem
       val timelineEnd =
         detailedItem.chapters
           .timelineEnd()
           .takeIf { it > 0.0 }
           ?: detailedItem.files.sumOf { it.duration }
+
+      if (progress.isFinished && preserveFinishedProgress) {
+        val clampedTime =
+          when {
+            !progress.currentTime.isFinite() || progress.currentTime < 0.0 -> timelineEnd
+            timelineEnd > 0.0 -> progress.currentTime.coerceIn(0.0, timelineEnd)
+            else -> progress.currentTime
+          }
+        return detailedItem.copy(progress = progress.copy(currentTime = clampedTime))
+      }
 
       return when {
         !progress.currentTime.isFinite() || progress.currentTime <= 0.0 -> {
@@ -637,7 +684,7 @@ class LissenMediaProvider
 
     fun fetchConnectionHost() = providePreferredChannel().fetchConnectionHost()
 
-    suspend fun fetchConnectionInfo() = providePreferredChannel().fetchConnectionInfo()
+    suspend fun fetchServerVersion() = providePreferredChannel().fetchServerVersion()
 
     fun provideAuthService(): ChannelAuthService = channelProvider.provideChannelAuth()
 
