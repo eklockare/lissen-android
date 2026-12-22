@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
@@ -49,13 +48,11 @@ fun AdvancedSettingsNavigationItemComposable(
         overflow = TextOverflow.Ellipsis,
       )
     }
-    IconButton(
-      onClick = { onclick() },
-    ) {
-      Icon(
-        imageVector = Icons.AutoMirrored.Outlined.ArrowForwardIos,
-        contentDescription = null,
-      )
-    }
+    // QoLissen: only a picture, the row itself is the button; the padding keeps the size of an IconButton
+    Icon(
+      imageVector = Icons.AutoMirrored.Outlined.ArrowForwardIos,
+      contentDescription = null,
+      modifier = Modifier.padding(12.dp),
+    )
   }
 }

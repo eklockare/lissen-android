@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
@@ -77,16 +76,12 @@ fun ServerInfoComposable(
         )
       }
     }
-    IconButton(
-      onClick = {
-        connectionInfoExpanded = true
-      },
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.Info,
-        contentDescription = null,
-      )
-    }
+    // QoLissen: only a picture, the row itself is the button; the padding keeps the size of an IconButton
+    Icon(
+      imageVector = Icons.Outlined.Info,
+      contentDescription = null,
+      modifier = Modifier.padding(12.dp),
+    )
   }
 
   if (connectionInfoExpanded) {
