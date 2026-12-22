@@ -5,14 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -23,22 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.rosgardius.qolissen.ui.ValueSlider
 import org.grakovne.lissen.R
-import org.grakovne.lissen.common.withHaptic
 import org.grakovne.lissen.ui.components.LissenModalBottomSheet
-import kotlin.math.roundToInt
 
 /** The setting in the download settings: the value in a row, changed in a sheet. */
 @Composable
@@ -83,10 +68,7 @@ private fun StreamReserveSheet(
   onChange: (Int) -> Unit,
   onDismissRequest: () -> Unit,
 ) {
-  val view = LocalView.current
   val title = stringResource(R.string.qol_stream_reserve_title)
-  val sliderLabel = stringResource(R.string.qol_stream_reserve_slider)
-  val valueText = pluralStringResource(R.plurals.qol_stream_reserve_minutes, minutes, minutes)
 
   LissenModalBottomSheet(onDismissRequest = onDismissRequest) {
     Column(
@@ -102,52 +84,16 @@ private fun StreamReserveSheet(
         style = typography.bodyLarge,
       )
 
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        FilledTonalIconButton(
-          onClick = { withHaptic(view) { onChange(minutes - 1) } },
-          enabled = minutes > StreamReserveSetting.MIN,
-        ) {
-          Icon(Icons.Outlined.Remove, contentDescription = stringResource(R.string.qol_stream_reserve_less))
-        }
-
-        Text(
-          text = valueText,
-          style = typography.headlineSmall,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.weight(1f),
-        )
-
-        FilledTonalIconButton(
-          onClick = { withHaptic(view) { onChange(minutes + 1) } },
-          enabled = minutes < StreamReserveSetting.MAX,
-        ) {
-          Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.qol_stream_reserve_more))
-        }
-      }
-
-      // Every minute by dragging; a screen reader steps by five (1, 5, 10, …): the range info of 0–60 in 12 steps makes
-      // its increment 5, and the direction of the request picks the next multiple of five.
-      Slider(
-        value = minutes.toFloat(),
-        onValueChange = { onChange(it.roundToInt()) },
-        valueRange = StreamReserveSetting.MIN.toFloat()..StreamReserveSetting.MAX.toFloat(),
-        steps = StreamReserveSetting.MAX - StreamReserveSetting.MIN - 1,
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .clearAndSetSemantics {
-              contentDescription = sliderLabel
-              stateDescription = valueText
-              progressBarRangeInfo = ProgressBarRangeInfo(minutes.toFloat(), 0f..StreamReserveSetting.MAX.toFloat(), READER_STEPS)
-              setProgress { target ->
-                onChange(StreamReserveSetting.readerStep(minutes, up = target > minutes))
-                true
-              }
-            },
+      ValueSlider(
+        value = minutes,
+        range = StreamReserveSetting.MIN..StreamReserveSetting.MAX,
+        label = stringResource(R.string.qol_stream_reserve_slider),
+        valueText = pluralStringResource(R.plurals.qol_stream_reserve_minutes, minutes, minutes),
+        onChange = onChange,
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+        readerStep = 5,
+        lessLabel = stringResource(R.string.qol_stream_reserve_less),
+        moreLabel = stringResource(R.string.qol_stream_reserve_more),
       )
 
       Text(
@@ -158,5 +104,3 @@ private fun StreamReserveSheet(
     }
   }
 }
-
-private const val READER_STEPS = StreamReserveSetting.MAX / 5 - 1

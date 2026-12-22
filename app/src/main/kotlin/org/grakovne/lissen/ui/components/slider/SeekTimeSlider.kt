@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SeekTimeSlider(
   context: Context,
+  label: String,
   seconds: Int,
   modifier: Modifier = Modifier,
   onUpdate: (Int) -> Unit,
@@ -16,18 +17,16 @@ fun SeekTimeSlider(
   CommonSlider(
     internalValue = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS),
     range = MIN_SECONDS..MAX_SECONDS,
+    label = label,
     formatHeader = { value ->
       val v = value.roundToInt().coerceIn(MIN_SECONDS, MAX_SECONDS)
       context.resources.getQuantityString(R.plurals.seek_interval_seconds, v, v)
     },
-    formatIndex = { "$it" },
     modifier = modifier,
-    labeledIndexes = labeledIndexes,
+    readerStep = 5,
     onUpdate = { onUpdate(it.roundToInt().coerceIn(MIN_SECONDS, MAX_SECONDS)) },
   )
 }
 
 private const val MIN_SECONDS = 1
 private const val MAX_SECONDS = 60
-
-private val labeledIndexes = (5..MAX_SECONDS step 5).toList()

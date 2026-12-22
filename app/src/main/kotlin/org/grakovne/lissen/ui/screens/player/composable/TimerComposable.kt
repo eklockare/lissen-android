@@ -114,7 +114,7 @@ fun TimerComposable(
 
                 Icon(
                   imageVector = Icons.Outlined.Close,
-                  contentDescription = null,
+                  contentDescription = stringResource(R.string.timer_option_disabled),
                   modifier = Modifier.size(iconSize),
                 )
               } else {

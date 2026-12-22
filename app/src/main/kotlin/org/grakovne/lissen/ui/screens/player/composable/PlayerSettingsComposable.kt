@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.rosgardius.qolissen.ui.AutoSkipSliders
 import org.grakovne.lissen.R
 import org.grakovne.lissen.common.EpisodeOrderingConfiguration
 import org.grakovne.lissen.common.EpisodeOrderingOption
@@ -38,7 +39,6 @@ import org.grakovne.lissen.ui.components.ApplicationSettingsItemComposable
 import org.grakovne.lissen.ui.components.LissenModalBottomSheet
 import org.grakovne.lissen.ui.components.SettingsPickerRow
 import org.grakovne.lissen.ui.components.SettingsSortOptionRow
-import org.grakovne.lissen.ui.components.slider.AutoSkipSlider
 import org.grakovne.lissen.ui.extensions.formatTime
 import org.grakovne.lissen.ui.extensions.spokenDuration
 import org.grakovne.lissen.ui.icons.SkipEdges
@@ -118,10 +118,9 @@ fun PlayerSettingsComposable(
       )
 
       AnimatedVisibility(visible = skipExpanded) {
-        AutoSkipSlider(
+        AutoSkipSliders(
           introSeconds = draft.introSeconds,
           outroSeconds = draft.outroSeconds,
-          stateDescription = draft.summary(spoken = true),
           modifier =
             Modifier
               .padding(horizontal = 24.dp, vertical = 8.dp)

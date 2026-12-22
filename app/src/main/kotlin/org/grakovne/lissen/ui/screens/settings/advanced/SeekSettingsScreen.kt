@@ -163,6 +163,7 @@ private fun SeekTimeBottomSheet(
 
         SeekTimeSlider(
           context = context,
+          label = title,
           seconds = selectedSeconds,
           modifier =
             Modifier

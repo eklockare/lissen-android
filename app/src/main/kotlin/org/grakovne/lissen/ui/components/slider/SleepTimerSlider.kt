@@ -1,11 +1,9 @@
 package org.grakovne.lissen.ui.components.slider
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import org.grakovne.lissen.R
 import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
 import org.grakovne.lissen.domain.DurationTimerOption
@@ -28,10 +26,10 @@ fun SleepTimerSlider(
   CommonSlider(
     internalValue = option.toInternalValue(),
     range = INTERNAL_MIN_VALUE..INTERNAL_MAX_VALUE,
+    label = stringResource(R.string.timer_title),
     formatHeader = { it.coerceIn(floatRange).toLabelText(libraryType, context) },
-    formatIndex = { it.toLabelIcon() },
     modifier = modifier,
-    labeledIndexes = labeledIndexes,
+    readerStep = 5,
     onUpdate = { sliderValue -> onUpdate(sliderValue.coerceIn(floatRange).toTimerOption()) },
   )
 }
@@ -77,17 +75,7 @@ private fun Float.toLabelText(
   }
 }
 
-private fun Int.toLabelIcon(): Any =
-  when (this) {
-    INTERNAL_DISABLED -> Icons.Outlined.Close
-    INTERNAL_CHAPTER_END -> Icons.Outlined.MusicNote
-    else -> this
-  }
-
 private const val INTERNAL_MIN_VALUE = -1
 private const val INTERNAL_MAX_VALUE = 120
 private const val INTERNAL_DISABLED = 0
 private const val INTERNAL_CHAPTER_END = -1
-
-private val labeledIndexes =
-  listOf(INTERNAL_CHAPTER_END, INTERNAL_DISABLED) + (5..INTERNAL_MAX_VALUE step 5)

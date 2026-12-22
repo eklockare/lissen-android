@@ -55,7 +55,6 @@ private const val OFF_VALUE = 0
 private const val MAX_VALUE = 999
 private val presetCounts = listOf(1, 3, 5, 10)
 private val presetButtons = listOf<Int?>(null) + presetCounts
-private val sliderLabeledIndexes = listOf(OFF_VALUE, 1) + (5..MAX_VALUE step 5)
 
 @Composable
 fun AutoCacheSettingsComposable(
@@ -132,6 +131,7 @@ private fun AutoCacheOptionsSheet(
         CommonSlider(
           internalValue = value,
           range = OFF_VALUE..MAX_VALUE,
+          label = stringResource(R.string.settings_download_automatically_title),
           formatHeader = { current ->
             current
               .roundToInt()
@@ -139,10 +139,7 @@ private fun AutoCacheOptionsSheet(
               .toDownloadOption()
               .makeText(context, libraryType)
           },
-          formatIndex = { index ->
-            if (index <= OFF_VALUE) Icons.Outlined.Close else index
-          },
-          labeledIndexes = sliderLabeledIndexes,
+          readerStep = 5,
           modifier =
             Modifier
               .fillMaxWidth()
@@ -188,7 +185,7 @@ private fun AutoCacheOptionsSheet(
 
                 Icon(
                   imageVector = Icons.Outlined.Close,
-                  contentDescription = null,
+                  contentDescription = stringResource(R.string.downloads_menu_download_option_disable),
                   modifier = Modifier.size(iconSize),
                 )
               } else {

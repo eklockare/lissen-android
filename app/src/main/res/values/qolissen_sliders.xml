@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QoLissen: standard sliders. Translated to Russian only; other languages fall back to English. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="qol_slider_less">Less</string>
+    <string name="qol_slider_more">More</string>
+
+    <string name="qol_skip_intro">Intro</string>
+    <string name="qol_skip_intro_less">Less intro</string>
+    <string name="qol_skip_intro_more">More intro</string>
+    <string name="qol_skip_outro">Outro</string>
+    <string name="qol_skip_outro_less">Less outro</string>
+    <string name="qol_skip_outro_more">More outro</string>
+</resources>

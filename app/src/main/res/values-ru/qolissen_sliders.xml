@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qol_slider_less">Уменьшить</string>
+    <string name="qol_slider_more">Увеличить</string>
+
+    <string name="qol_skip_intro">В начале</string>
+    <string name="qol_skip_intro_less">Уменьшить в начале</string>
+    <string name="qol_skip_intro_more">Увеличить в начале</string>
+    <string name="qol_skip_outro">В конце</string>
+    <string name="qol_skip_outro_less">Уменьшить в конце</string>
+    <string name="qol_skip_outro_more">Увеличить в конце</string>
+</resources>

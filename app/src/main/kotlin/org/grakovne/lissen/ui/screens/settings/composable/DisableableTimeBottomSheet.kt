@@ -74,6 +74,7 @@ fun DisableableTimeBottomSheet(
 
         DisableableTimeSlider(
           context = context,
+          label = title,
           seconds = selected,
           maxSeconds = maxSeconds,
           secondsLabel = secondsLabel,

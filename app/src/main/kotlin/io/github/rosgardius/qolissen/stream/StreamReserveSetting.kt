@@ -13,7 +13,6 @@ object StreamReserveSetting {
 
   private const val PREFS = "qolissen_playback"
   private const val KEY = "stream_reserve_minutes"
-  private const val READER_STEP = 5
 
   @Volatile
   private var state: MutableStateFlow<Int>? = null
@@ -27,15 +26,6 @@ object StreamReserveSetting {
     val value = minutes.coerceIn(MIN, MAX)
     prefs(context).edit { putInt(KEY, value) }
     state(context).value = value
-  }
-
-  /** The next value a screen reader steps to: the next multiple of five up or down, within [MIN]..[MAX]. */
-  fun readerStep(
-    minutes: Int,
-    up: Boolean,
-  ): Int {
-    val next = if (up) (minutes / READER_STEP + 1) * READER_STEP else (minutes - 1) / READER_STEP * READER_STEP
-    return next.coerceIn(MIN, MAX)
   }
 
   private fun state(context: Context): MutableStateFlow<Int> =
