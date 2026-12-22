@@ -514,6 +514,23 @@ class LissenMediaProviderTest {
         assertEquals(OperationError.NetworkError, (result as OperationResult.Error).code)
         coVerify(exactly = 0) { localCacheRepository.fetchBook(any()) }
       }
+
+    @Test
+    fun `preserves finished progress for foreground refresh`() =
+      runBlocking {
+        val item =
+          detailedItem(
+            chapters = listOf(chapter("c0", 0, 100.0)),
+            progress = MediaProgress(currentTime = 100.0, isFinished = true, lastUpdate = 2_000L),
+          )
+        coEvery { mediaChannel.fetchBook("book-1") } returns OperationResult.Success(item)
+        coEvery { localCacheRepository.fetchPlayingItemProgress("book-1") } returns null
+
+        val result = provider.fetchBookFromServer("book-1") as OperationResult.Success
+
+        assertEquals(true, result.data.progress?.isFinished)
+        assertEquals(100.0, result.data.progress?.currentTime)
+      }
   }
 
   @Nested

@@ -29,6 +29,7 @@ import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.DetailedItem
+import org.grakovne.lissen.domain.MediaProgress
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
 import org.grakovne.lissen.domain.PlaybackSessionSource
@@ -427,6 +428,201 @@ class ForegroundRefreshTest {
     scheduler.advanceUntilIdle()
 
     verify(exactly = 0) { player.seekTo(any(), any()) }
+    assertNull(syncState.value.item?.progress)
+  }
+
+  @Test
+  fun `a refreshed position in an unavailable chapter never rewinds backward to an earlier chapter`() {
+    val item =
+      podcast(
+        chapters =
+          listOf(
+            chapter(id = "c0", index = 0, duration = 30.0, publishedAt = 1L),
+            chapter(id = "c1", index = 1, duration = 40.0, publishedAt = 2L),
+            chapter(id = "c2", index = 2, duration = 50.0, publishedAt = 3L, available = false),
+          ),
+      )
+    service.startPlaybackSynchronization(item)
+    mediaItemIndex = 1
+    positionMs = 10_000L
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns
+      OperationResult.Success(podcast(progress = progress(85.0)))
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+    assertNull(syncState.value.item?.progress)
+  }
+
+  @Test
+  fun `flipping to ambient tail during the fetch skips the seek`() {
+    val ambientItem =
+      MediaItem
+        .Builder()
+        .setMediaId("${AMBIENT_MEDIA_ID_PREFIX}BROWN_NOISE")
+        .build()
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } coAnswers {
+      every { player.currentMediaItem } returns ambientItem
+      OperationResult.Success(podcast(progress = progress(100.0)))
+    }
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+    assertNull(syncState.value.item?.progress)
+  }
+
+  @Test
+  fun `a refresh seek while player is idle does not get stuck suppressing sync`() {
+    every { player.playbackState } returns Player.STATE_IDLE
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns
+      OperationResult.Success(podcast(progress = progress(100.0)))
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+
+    every { player.playbackState } returns Player.STATE_READY
+    playing = true
+    playWhenReady = true
+    positionMs = 15_000L
+    playerEvent()
+
+    coVerify(exactly = 1) {
+      mediaProvider.syncProgress(session, any(), 0, PlaybackProgress(15.0, 15.0), any())
+    }
+  }
+
+  @Test
+  fun `a clamped refresh seek at chapter end is still adopted without syncing back`() {
+    engageByUserSeek()
+    coVerify(exactly = 1) { mediaProvider.syncProgress(any(), any(), any(), any(), any()) }
+
+    every { player.duration } returns 29_500L
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns
+      OperationResult.Success(podcast(progress = progress(100.0)))
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 1) { player.seekTo(2, 30_000L) }
+    discontinuity(toIndex = 2, toMs = 29_500L)
+    playerEvent()
+
+    coVerify(exactly = 1) { mediaProvider.startPlayback(any(), any(), any(), any(), any()) }
+    coVerify(exactly = 1) { mediaProvider.syncProgress(any(), any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun `suspending sync clears pending refreshSeekTarget so resuming playback syncs`() {
+    engageByUserSeek()
+    coVerify(exactly = 1) { mediaProvider.syncProgress(any(), any(), any(), any(), any()) }
+
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns
+      OperationResult.Success(podcast(progress = progress(100.0)))
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+    verify(exactly = 1) { player.seekTo(2, 30_000L) }
+
+    service.suspendSyncForExpirySeek()
+    playing = true
+    playWhenReady = true
+    positionMs = 12_000L
+    listener.captured.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+    playerEvent()
+
+    coVerify(exactly = 1) {
+      mediaProvider.syncProgress(session, any(), 0, PlaybackProgress(12.0, 12.0), any())
+    }
+  }
+
+  @Test
+  fun `a prepended episode in a newest-first podcast does not seek the stale queue`() {
+    val loaded =
+      podcast(
+        chapters =
+          listOf(
+            chapter(id = "epB", index = 0, duration = 60.0, publishedAt = 2L),
+            chapter(id = "epA", index = 1, duration = 60.0, publishedAt = 1L),
+          ),
+      )
+    val refreshed =
+      podcast(
+        chapters =
+          listOf(
+            chapter(id = "epC", index = 0, duration = 100.0, publishedAt = 3L),
+            chapter(id = "epB", index = 1, duration = 60.0, publishedAt = 2L),
+            chapter(id = "epA", index = 2, duration = 60.0, publishedAt = 1L),
+          ),
+        progress = progress(110.0),
+      )
+    service.startPlaybackSynchronization(loaded)
+    mediaItemIndex = 0
+    positionMs = 10_000L
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns OperationResult.Success(refreshed)
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+    assertNull(syncState.value.item?.progress)
+  }
+
+  @Test
+  fun `a server progress in a chapter absent from the loaded queue skips refresh`() {
+    val loaded =
+      podcast(
+        chapters =
+          listOf(
+            chapter(id = "epB", index = 0, duration = 60.0, publishedAt = 2L),
+            chapter(id = "epA", index = 1, duration = 60.0, publishedAt = 1L),
+          ),
+      )
+    val refreshed =
+      podcast(
+        chapters =
+          listOf(
+            chapter(id = "epC", index = 0, duration = 100.0, publishedAt = 3L),
+            chapter(id = "epB", index = 1, duration = 60.0, publishedAt = 2L),
+            chapter(id = "epA", index = 2, duration = 60.0, publishedAt = 1L),
+          ),
+        progress = progress(50.0),
+      )
+    service.startPlaybackSynchronization(loaded)
+    mediaItemIndex = 0
+    positionMs = 10_000L
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns OperationResult.Success(refreshed)
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+
+    verify(exactly = 0) { player.seekTo(any(), any()) }
+    assertNull(syncState.value.item?.progress)
+  }
+
+  @Test
+  fun `a book finished on another device adopts finished progress and does not sync stale position back`() {
+    engageByUserSeek()
+    coVerify(exactly = 1) { mediaProvider.syncProgress(any(), any(), any(), any(), any()) }
+
+    coEvery { mediaProvider.fetchBookFromServer("podcast", any()) } returns
+      OperationResult.Success(
+        podcast(progress = MediaProgress(currentTime = 10.0, isFinished = true, lastUpdate = 2L)),
+      )
+
+    service.onForeground()
+    scheduler.advanceUntilIdle()
+    playerEvent()
+
+    assertEquals(
+      true,
+      syncState.value.item
+        ?.progress
+        ?.isFinished,
+    )
+    coVerify(exactly = 1) { mediaProvider.syncProgress(any(), any(), any(), any(), any()) }
   }
 
   private fun engageByUserSeek() {

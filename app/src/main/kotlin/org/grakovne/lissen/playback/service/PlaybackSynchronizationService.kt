@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CompletableDeferred
@@ -81,6 +82,10 @@ class PlaybackSynchronizationService
             }
           }
 
+          override fun onPlayerError(error: PlaybackException) {
+            refreshSeekTarget = null
+          }
+
           override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -92,9 +97,19 @@ class PlaybackSynchronizationService
             // the foreground refresh seeks to a position the server already has: reporting it
             // back would open a session for nothing and could drop a finished mark. The
             // position stays adopted until the player leaves it, so the events the seek
-            // itself raises do not sync it either
-            if (refreshSeekTarget == newPosition.mediaItemIndex to newPosition.positionMs) {
-              refreshAdoptedPosition = refreshSeekTarget
+            // itself raises do not sync it either. Media3 may clamp a target slightly past
+            // the decoded item duration to the item end, so match clamped targets too.
+            val pendingTarget = refreshSeekTarget
+            val landedPosition = newPosition.mediaItemIndex to newPosition.positionMs
+            val matchesExact = pendingTarget == landedPosition
+            val matchesClampedEnd =
+              pendingTarget != null &&
+                pendingTarget.first == newPosition.mediaItemIndex &&
+                exoPlayer.duration != C.TIME_UNSET &&
+                newPosition.positionMs >= (exoPlayer.duration - REFRESH_SEEK_CLAMP_TOLERANCE_MS).coerceAtLeast(0L) &&
+                pendingTarget.second >= newPosition.positionMs
+            if (matchesExact || matchesClampedEnd) {
+              refreshAdoptedPosition = landedPosition
               refreshSeekTarget = null
               return
             }
@@ -149,6 +164,7 @@ class PlaybackSynchronizationService
     private suspend fun refreshPausedProgress() {
       val item = syncState.value.item ?: return
       if (exoPlayer.isPlaying || exoPlayer.playWhenReady) return
+      if (exoPlayer.playbackState == Player.STATE_IDLE) return
       if (exoPlayer.isAmbientMediaActive() || syncSuspendedForFlush) return
       val snapshot = currentPosition(item) ?: return
 
@@ -157,13 +173,18 @@ class PlaybackSynchronizationService
           onSuccess = { it },
           onFailure = { null },
         ) ?: return
-      val position = refreshed.progress?.currentTime?.takeIf { refreshed.id == item.id } ?: return
-      if (position - snapshot.totalPosition <= PROGRESS_REFRESH_THRESHOLD_S) return
+      val refreshedProgress = refreshed.progress?.takeIf { refreshed.id == item.id } ?: return
+      val translatedPosition = translateToLoadedTimeline(refreshed, item, refreshedProgress.currentTime)
+      val isForward =
+        translatedPosition != null &&
+          translatedPosition - snapshot.totalPosition > PROGRESS_REFRESH_THRESHOLD_S
+      if (!refreshedProgress.isFinished && !isForward) return
 
       if (
         syncState.value.item?.id != item.id ||
         exoPlayer.isPlaying ||
         exoPlayer.playWhenReady ||
+        exoPlayer.playbackState == Player.STATE_IDLE ||
         exoPlayer.isAmbientMediaActive() ||
         syncSuspendedForFlush
       ) {
@@ -171,12 +192,37 @@ class PlaybackSynchronizationService
       }
       if (currentPosition(item) != snapshot) return
 
-      val target = PlaybackGeometry.resolveSeek(item, from = snapshot.totalPosition, to = position) ?: return
+      val target =
+        if (isForward) {
+          PlaybackGeometry.resolveSeek(item, from = snapshot.totalPosition, to = translatedPosition)
+        } else {
+          null
+        }
+      if (target != null && target.totalPosition - snapshot.totalPosition > PROGRESS_REFRESH_THRESHOLD_S) {
+        Timber.d("Foreground refresh: seeking ${item.id} from ${snapshot.totalPosition.toInt()}s to ${target.totalPosition.toInt()}s")
+        val adoptedProgress = refreshedProgress.copy(currentTime = target.totalPosition)
+        syncState.update { state -> state.copy(item = state.item?.copy(progress = adoptedProgress)) }
+        refreshSeekTarget = target.chapterIndex to target.chapterPositionMs
+        exoPlayer.seekTo(target.chapterIndex, target.chapterPositionMs)
+      } else if (refreshedProgress.isFinished) {
+        Timber.d("Foreground refresh: adopting finished progress for ${item.id}")
+        val adoptedProgress = refreshedProgress.copy(currentTime = translatedPosition ?: snapshot.totalPosition)
+        syncState.update { state -> state.copy(item = state.item?.copy(progress = adoptedProgress)) }
+        refreshAdoptedPosition = snapshot.chapterIndex to snapshot.positionMs
+      }
+    }
 
-      Timber.d("Foreground refresh: seeking ${item.id} from ${snapshot.totalPosition.toInt()}s to ${position.toInt()}s")
-      syncState.update { state -> state.copy(item = state.item?.copy(progress = refreshed.progress)) }
-      refreshSeekTarget = target.chapterIndex to target.chapterPositionMs
-      exoPlayer.seekTo(target.chapterIndex, target.chapterPositionMs)
+    private fun translateToLoadedTimeline(
+      refreshed: DetailedItem,
+      loaded: DetailedItem,
+      refreshedTotalPosition: Double,
+    ): Double? {
+      if (refreshed.chapters.isEmpty() || loaded.chapters.isEmpty()) return null
+      val refreshedProgress = PlaybackGeometry.chapterProgress(refreshed, refreshedTotalPosition)
+      val refreshedChapter = refreshed.chapters.getOrNull(refreshedProgress.index) ?: return null
+      val loadedChapter = loaded.chapters.find { it.id == refreshedChapter.id } ?: return null
+      val offset = refreshedProgress.position.coerceIn(0.0, loadedChapter.duration.coerceAtLeast(0.0))
+      return loadedChapter.start + offset
     }
 
     // The queue index and the file position in milliseconds, compared exactly: both are
@@ -512,6 +558,7 @@ internal const val SYNC_INTERVAL_LONG = 45_000L
 internal const val SYNC_INTERVAL_SHORT = 5_000L
 
 private const val PROGRESS_REFRESH_THRESHOLD_S = 2.0
+private const val REFRESH_SEEK_CLAMP_TOLERANCE_MS = 1_000L
 
 private const val SHORT_SYNC_WINDOW_MS = 90_000L
 
