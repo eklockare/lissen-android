@@ -72,4 +72,7 @@
   <string name="qol_book_actions_download">Download the book</string>
   <string name="qol_book_actions_cancel">Cancel the download</string>
   <string name="qol_book_actions_delete">Delete the download</string>
+  <string name="qol_series_download_setting_title">Download finished books of a series</string>
+  <string name="qol_series_download_setting_description">Downloading a series queues all of its books. Off, finished books are skipped</string>
+  <string name="qol_series_download_nothing">Nothing to download: the books are already downloading</string>
 </resources>

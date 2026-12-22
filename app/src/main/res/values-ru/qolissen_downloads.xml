@@ -78,4 +78,7 @@
   <string name="qol_book_actions_download">Скачать книгу</string>
   <string name="qol_book_actions_cancel">Отменить загрузку</string>
   <string name="qol_book_actions_delete">Удалить загрузку</string>
+  <string name="qol_series_download_setting_title">Загружать прослушанные книги серии</string>
+  <string name="qol_series_download_setting_description">При загрузке серии в очередь ставятся все её книги. Если выключено, прослушанные пропускаются</string>
+  <string name="qol_series_download_nothing">Нечего загружать: книги уже загружаются</string>
 </resources>

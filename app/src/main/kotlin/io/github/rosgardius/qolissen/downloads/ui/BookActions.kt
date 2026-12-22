@@ -266,7 +266,7 @@ class BookActionsViewModel
 
       return when (val outcome = series.download(libraryId, target.first, target.second)) {
         is SeriesDownloads.Outcome.Queued -> Message(R.plurals.qol_groups_download_queued, outcome.books)
-        SeriesDownloads.Outcome.NothingToDo -> Message(R.string.qol_groups_download_nothing)
+        is SeriesDownloads.Outcome.NothingToDo -> Message(outcome.reason)
         SeriesDownloads.Outcome.Failed -> Message(R.string.qol_groups_download_failed)
       }
     }

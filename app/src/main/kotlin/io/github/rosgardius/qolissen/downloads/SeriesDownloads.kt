@@ -1,5 +1,8 @@
 package io.github.rosgardius.qolissen.downloads
 
+import android.content.Context
+import androidx.annotation.StringRes
+import dagger.hilt.android.qualifiers.ApplicationContext
 import org.grakovne.lissen.common.sortedBySeriesPosition
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.content.cache.persistent.CachingSessionRegistry
@@ -16,6 +19,7 @@ import javax.inject.Singleton
 class SeriesDownloads
   @Inject
   constructor(
+    @param:ApplicationContext private val context: Context,
     private val mediaProvider: LissenMediaProvider,
     private val localCache: LocalCacheRepository,
     private val registry: CachingSessionRegistry,
@@ -26,13 +30,15 @@ class SeriesDownloads
         val books: Int,
       ) : Outcome
 
-      /** The books are finished or already downloading. */
-      data object NothingToDo : Outcome
+      /** The books are already downloading, or finished ([SeriesDownloadSetting] off); [reason] says it to the user. */
+      data class NothingToDo(
+        @param:StringRes val reason: Int,
+      ) : Outcome
 
       data object Failed : Outcome
     }
 
-    /** The unfinished books of the series, whole, in series order, one at a time. */
+    /** The unfinished books of the series (every book with [SeriesDownloadSetting] on), whole, in series order, one at a time. */
     suspend fun download(
       libraryId: String,
       seriesId: String,
@@ -49,10 +55,14 @@ class SeriesDownloads
 
       val ordered = books.sortedBySeriesPosition(seriesName).map { it.id }.distinct()
       val titles = books.associate { it.id to it.title }
-      val finished = localCache.fetchFinishedBookIds(ordered)
-      val queued = ordered.filterNot { it in finished }.filterNot { registry.isScheduled(it) }
+      val skipped =
+        when (SeriesDownloadSetting.isWithFinished(context)) {
+          true -> emptySet()
+          false -> localCache.fetchFinishedBookIds(ordered)
+        }
+      val queued = ordered.filterNot { it in skipped }.filterNot { registry.isScheduled(it) }
 
-      if (queued.isEmpty()) return Outcome.NothingToDo
+      if (queued.isEmpty()) return Outcome.NothingToDo(SeriesDownloadSetting.nothingToDownload(context))
 
       val started =
         queued.all { bookId ->

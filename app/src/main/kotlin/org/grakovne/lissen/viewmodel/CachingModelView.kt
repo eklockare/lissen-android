@@ -11,6 +11,7 @@ import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.rosgardius.qolissen.downloads.DownloadControl
+import io.github.rosgardius.qolissen.downloads.SeriesDownloadSetting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,14 +146,19 @@ class CachingModelView
 
               val ordered = books.sortedBySeriesPosition(series.name).map { it.id }.distinct()
               val titles = books.associate { it.id to it.title }
-              val finished = localCacheRepository.fetchFinishedBookIds(ordered)
+              // QoLissen: the setting takes the finished books too
+              val finished =
+                when (SeriesDownloadSetting.isWithFinished(context)) {
+                  true -> emptySet()
+                  false -> localCacheRepository.fetchFinishedBookIds(ordered)
+                }
 
               val queued =
                 ordered
                   .filterNot { it in finished }
                   .filterNot { cachingSessionRegistry.isScheduled(it) }
 
-              Timber.d("Series $seriesId: caching ${queued.size} of ${ordered.size} books, ${finished.size} finished")
+              Timber.d("Series $seriesId: caching ${queued.size} of ${ordered.size} books, ${finished.size} finished skipped")
 
               queued.forEach { bookId ->
                 enqueue(

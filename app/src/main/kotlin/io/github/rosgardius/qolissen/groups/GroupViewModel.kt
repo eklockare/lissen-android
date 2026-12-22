@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.rosgardius.qolissen.downloads.SeriesDownloadSetting
 import io.github.rosgardius.qolissen.finished.FinishedMarks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -156,7 +157,10 @@ class GroupViewModel
 
     fun offline(): Boolean = preferences.isForceCache()
 
-    /** Downloads the unfinished books of the series in full, in series order, one at a time (as the player does). */
+    /**
+     * Downloads the unfinished books of the series (every book with [SeriesDownloadSetting] on) in full, in series
+     * order, one at a time (as the player does).
+     */
     fun downloadSeries() {
       val ref = ref?.takeIf { it.kind == GroupKind.SERIES } ?: return
       val current = _state.value
@@ -165,13 +169,15 @@ class GroupViewModel
       Timber.d("User action: cache series ${ref.id} from its screen")
 
       viewModelScope.launch {
-        val finished =
-          localCache.fetchFinishedBookIds(bookIds) +
-            current.facts.filterValues { it.finished }.keys
+        val skipped =
+          when (SeriesDownloadSetting.isWithFinished(context)) {
+            true -> emptySet()
+            false -> localCache.fetchFinishedBookIds(bookIds) + current.facts.filterValues { it.finished }.keys
+          }
 
         val queued =
           bookIds
-            .filterNot { it in finished }
+            .filterNot { it in skipped }
             .filterNot { cachingRegistry.isScheduled(it) }
 
         if (queued.isEmpty()) {

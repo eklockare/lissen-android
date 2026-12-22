@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.rosgardius.qolissen.downloads.DownloadControl
 import io.github.rosgardius.qolissen.downloads.DownloadQueue
+import io.github.rosgardius.qolissen.downloads.SeriesDownloadSetting
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -356,6 +357,19 @@ class CachingModelViewTest {
       viewModel.cacheSeries(detailedItem(series = listOf(BookSeries("1", "Saga", "series-1"))))
 
       assertEquals(listOf("book-1", "book-3"), enqueued.map { it.itemId })
+    }
+
+    @Test
+    fun `takes finished books too when the setting is on`() {
+      mockkObject(SeriesDownloadSetting)
+      every { SeriesDownloadSetting.isWithFinished(any()) } returns true
+      coEvery { mediaProvider.fetchSeriesItems(any(), any(), any(), any()) } returns
+        OperationResult.Success(listOf(book("book-1", "Saga #1"), book("book-2", "Saga #2")))
+      coEvery { localCacheRepository.fetchFinishedBookIds(any()) } returns setOf("book-1", "book-2")
+
+      viewModel.cacheSeries(detailedItem(series = listOf(BookSeries("1", "Saga", "series-1"))))
+
+      assertEquals(listOf("book-1", "book-2"), enqueued.map { it.itemId })
     }
 
     @Test

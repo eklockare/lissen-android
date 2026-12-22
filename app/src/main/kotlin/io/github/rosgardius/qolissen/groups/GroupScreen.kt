@@ -63,6 +63,7 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import io.github.rosgardius.qolissen.a11y.rememberFocusAfterRemoval
 import io.github.rosgardius.qolissen.covers.coversShown
+import io.github.rosgardius.qolissen.downloads.SeriesDownloadSetting
 import io.github.rosgardius.qolissen.downloads.ui.ActionSubject
 import io.github.rosgardius.qolissen.downloads.ui.BookAction
 import io.github.rosgardius.qolissen.downloads.ui.DownloadsBanner
@@ -503,7 +504,7 @@ private fun DownloadToasts(viewModel: GroupViewModel) {
           }
 
           DownloadOutcome.NothingToDo -> {
-            context.getString(R.string.qol_groups_download_nothing)
+            context.getString(SeriesDownloadSetting.nothingToDownload(context))
           }
 
           DownloadOutcome.Failed -> {
