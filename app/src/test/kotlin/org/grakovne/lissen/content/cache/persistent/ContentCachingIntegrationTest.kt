@@ -36,7 +36,6 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.library.AudioBooksh
 import org.grakovne.lissen.channel.audiobookshelf.common.client.AudiobookshelfApiClient
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarkItemResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarksResponseConverter
-import org.grakovne.lissen.channel.audiobookshelf.common.converter.ConnectionInfoResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryAuthorsResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryListResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryNarratorsResponseConverter
@@ -200,7 +199,6 @@ class ContentCachingIntegrationTest {
         sessionResponseConverter = PlaybackSessionResponseConverter(),
         libraryListResponseConverter = LibraryListResponseConverter(),
         libraryResponseConverter = LibraryResponseConverter(),
-        connectionInfoResponseConverter = ConnectionInfoResponseConverter(),
         bookmarksResponseConverter = BookmarksResponseConverter(BookmarkItemResponseConverter()),
         bookmarkItemResponseConverter = BookmarkItemResponseConverter(),
         offlineSessionRequestConverter = OfflineSessionRequestConverter(),
@@ -248,6 +246,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(audio("bytes-f1"))
       server.enqueue(libraries())
 
@@ -260,14 +259,20 @@ class ContentCachingIntegrationTest {
       assertEquals("bytes-f1", properties.provideMediaCachePatch("book", "f1").readText())
       assertTrue(properties.provideBookCache("book").walkTopDown().none { it.name.endsWith(".part") || it.name.endsWith(".etag") })
 
-      // the cover comes with the first chapter on disk
+      // the cover and the playlists come with the first chapter on disk
       assertEquals("/api/items/book/file/f0", server.takeRequest().url.encodedPath)
       assertEquals("/api/items/book/cover", server.takeRequest().url.encodedPath)
+      assertTrue(
+        server
+          .takeRequest()
+          .url.encodedPath
+          .endsWith("/playlists"),
+      )
       assertEquals("/api/items/book/file/f1", server.takeRequest().url.encodedPath)
       assertEquals("/api/libraries", server.takeRequest().url.encodedPath)
 
       coVerifyOrder {
-        bookRepository.cacheBook(book, listOf(chapters[0]), emptyList())
+        bookRepository.cacheBook(book.copy(playlists = emptyList()), listOf(chapters[0]), emptyList())
         bookRepository.cacheBook(book, listOf(chapters[1]), emptyList())
         bookRepository.cacheBook(book, chapters, emptyList())
       }
@@ -283,11 +288,13 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook(any()) } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
       server.enqueue(libraries())
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(audio("bytes-f1"))
 
       manager.cacheMediaItem(authored, AllItemsDownloadOption, channel, 0.0).toList()
@@ -297,18 +304,19 @@ class ContentCachingIntegrationTest {
       val paths = List(server.requestCount) { server.takeRequest().url.encodedPath }
       assertEquals(1, paths.count { it == "/api/libraries" })
       assertEquals(1, paths.count { it.startsWith("/api/authors/") })
-      assertEquals(8, paths.size)
+      assertEquals(10, paths.size)
 
       downloadRun.reset()
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
       server.enqueue(libraries())
 
       manager.cacheMediaItem(authored.copy(id = "book3"), AllItemsDownloadOption, channel, 0.0).toList()
 
-      assertEquals(13, server.requestCount)
+      assertEquals(16, server.requestCount)
     }
 
   @Test
@@ -318,12 +326,13 @@ class ContentCachingIntegrationTest {
         book.copy(chapters = chapters.map { it.copy(available = it.id == "c0") })
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(libraries())
 
       val states = manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
 
       assertEquals(CacheState(CacheStatus.Completed), states.last())
-      assertEquals(3, server.requestCount)
+      assertEquals(4, server.requestCount)
       assertFalse(properties.provideMediaCachePatch("book", "f0").exists())
       assertEquals("bytes-f1", properties.provideMediaCachePatch("book", "f1").readText())
     }
@@ -335,6 +344,7 @@ class ContentCachingIntegrationTest {
         book.copy(chapters = chapters.map { it.copy(available = it.id == "c0") })
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(libraries())
 
       val reordered =
@@ -350,7 +360,7 @@ class ContentCachingIntegrationTest {
       val states = manager.cacheMediaItem(reordered, AllItemsDownloadOption, channel, 0.0).toList()
 
       assertEquals(CacheState(CacheStatus.Completed), states.last())
-      assertEquals(3, server.requestCount)
+      assertEquals(4, server.requestCount)
       assertFalse(properties.provideMediaCachePatch("book", "f0").exists())
       assertEquals("bytes-f1", properties.provideMediaCachePatch("book", "f1").readText())
     }
@@ -380,6 +390,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(notFound())
 
       val states = manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
@@ -388,7 +399,7 @@ class ContentCachingIntegrationTest {
       assertEquals("bytes-f0", properties.provideMediaCachePatch("book", "f0").readText())
       assertFalse(properties.provideMediaCachePatch("book", "f1").exists())
       coVerify(exactly = 1) { bookRepository.cacheBook(any(), any(), any()) }
-      coVerify { bookRepository.cacheBook(book, listOf(chapters[0]), emptyList()) }
+      coVerify { bookRepository.cacheBook(book.copy(playlists = emptyList()), listOf(chapters[0]), emptyList()) }
     }
 
   @Test
@@ -402,6 +413,7 @@ class ContentCachingIntegrationTest {
       repeat(2) {
         server.enqueue(audio("bytes-f0"))
         server.enqueue(notFound())
+        server.enqueue(playlists())
         server.enqueue(notFound())
       }
 
@@ -418,6 +430,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(MockResponse.Builder().code(503).build())
 
       val stopped =
@@ -427,18 +440,19 @@ class ContentCachingIntegrationTest {
 
       assertEquals(StopReason.SERVER_UNREACHABLE, stopped.reason)
       assertEquals("bytes-f0", properties.provideMediaCachePatch("book", "f0").readText())
-      coVerify { bookRepository.cacheBook(book, listOf(chapters[0]), emptyList()) }
+      coVerify { bookRepository.cacheBook(book.copy(playlists = emptyList()), listOf(chapters[0]), emptyList()) }
 
       // the retry finds the first chapter recorded
       coEvery { bookRepository.fetchBook("book") } returns book.copy(chapters = chapters.map { it.copy(available = it.id == "c0") })
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(libraries())
 
       val states = manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
 
       assertEquals(CacheState(CacheStatus.Completed), states.last())
-      assertEquals(6, server.requestCount)
+      assertEquals(8, server.requestCount)
     }
 
   @Test
@@ -448,6 +462,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(MockResponse.Builder().code(503).build())
 
       assertThrows<DownloadStopped> {
@@ -461,6 +476,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns book.copy(chapters = chapters.map { it.copy(available = it.id == "c0") })
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(libraries())
 
       manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
@@ -477,6 +493,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(MockResponse.Builder().code(503).build())
 
       assertThrows<DownloadStopped> {
@@ -489,6 +506,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns book.copy(chapters = chapters.map { it.copy(available = it.id == "c0") })
       server.enqueue(audio("bytes-f1"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(libraries())
 
       manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
@@ -531,6 +549,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(audio("bytes-f1"))
       server.enqueue(MockResponse.Builder().code(500).build())
 
@@ -547,6 +566,7 @@ class ContentCachingIntegrationTest {
       coEvery { bookRepository.fetchBook("book") } returns null
       server.enqueue(audio("bytes-f0"))
       server.enqueue(notFound())
+      server.enqueue(playlists())
       server.enqueue(audio("bytes-f1"))
       server.enqueue(libraries())
       manager.cacheMediaItem(book, AllItemsDownloadOption, channel, 0.0).toList()
@@ -572,6 +592,14 @@ class ContentCachingIntegrationTest {
       .Builder()
       .code(200)
       .body("""{"libraries":[{"id":"lib1","name":"Audio","mediaType":"book","displayOrder":1}]}""")
+      .addHeader("Content-Type", "application/json")
+      .build()
+
+  private fun playlists() =
+    MockResponse
+      .Builder()
+      .code(200)
+      .body("""{"results":[]}""")
       .addHeader("Content-Type", "application/json")
       .build()
 

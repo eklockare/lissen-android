@@ -40,6 +40,7 @@ import org.grakovne.lissen.common.RunningComponent
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.BookFile
 import org.grakovne.lissen.domain.DetailedItem
+import org.grakovne.lissen.domain.connection.ServerRequestHeader
 import org.grakovne.lissen.persistence.preferences.ConnectionPreferences
 import org.grakovne.lissen.persistence.preferences.LibraryPreferences
 import org.grakovne.lissen.persistence.preferences.SessionPreferences
@@ -79,17 +80,28 @@ class StreamReserve
 
     private val played = PlayedTime(SystemClock::elapsedRealtime)
 
-    private val sourceFactory by lazy {
-      val headers = requestHeadersProvider.fetchRequestHeaders()
+    /** What the HTTP client is made of; the player rebuilds its own when it changes (LissenDataSourceFactory). */
+    private data class ClientConfig(
+      val bypassSsl: Boolean,
+      val clientCertAlias: String?,
+      val headers: List<ServerRequestHeader>,
+    )
 
-      CacheDataSource
+    private var source: Pair<ClientConfig, CacheDataSource.Factory>? = null
+
+    private fun sourceFactory(): CacheDataSource.Factory {
+      val config = ClientConfig(connection.getSslBypass(), connection.getClientCertAlias(), requestHeadersProvider.fetchRequestHeaders())
+      source?.let { (built, factory) -> if (built == config) return factory }
+
+      return CacheDataSource
         .Factory()
         .setCache(cache)
         .setUpstreamDataSourceFactory(
           OkHttpDataSource
-            .Factory(createOkHttpClient(headers, session, connection, context))
-            .setDefaultRequestProperties(headers.associate { it.name to it.value }),
+            .Factory(createOkHttpClient(config.headers, session, connection, context))
+            .setDefaultRequestProperties(config.headers.associate { it.name to it.value }),
         ).setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
+        .also { source = config to it }
     }
 
     override fun onCreate() {
@@ -204,7 +216,7 @@ class StreamReserve
             .setLength(length)
             .build()
 
-        CacheWriter(sourceFactory.createDataSourceForDownloading(), spec, null, null).cache()
+        CacheWriter(sourceFactory().createDataSourceForDownloading(), spec, null, null).cache()
         position += length
       }
     }

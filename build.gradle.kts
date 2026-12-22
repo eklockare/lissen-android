@@ -13,10 +13,10 @@ buildscript {
 plugins {
 	alias(libs.plugins.android.application) apply false
 	alias(libs.plugins.hilt.android) apply false
-	id("com.google.devtools.ksp") version "2.3.14" apply false
+	id("com.google.devtools.ksp") version "2.3.16" apply false
 	alias(libs.plugins.compose.compiler) apply false
 	alias(libs.plugins.android.library) apply false
 	alias(libs.plugins.android.test) apply false
 }
 
-apply(plugin = "com.github.ben-manes.versions")
+apply(plugin = "io.github.ben-manes.versions")

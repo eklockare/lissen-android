@@ -9,7 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
-import io.github.rosgardius.qolissen.downloads.ui.LocalBookActionsEnabled
+import io.github.rosgardius.qolissen.ui.LocalHiltAvailable
 import io.mockk.mockk
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.LibraryEntry
@@ -45,7 +45,7 @@ class SeriesComposableTest {
 
     composeRule.setContent {
       // QoLissen: no Hilt here for the actions of a book
-      CompositionLocalProvider(LocalBookActionsEnabled provides false) {
+      CompositionLocalProvider(LocalHiltAvailable provides false) {
         SeriesComposable(
           series = series(),
           expanded = false,
@@ -69,7 +69,7 @@ class SeriesComposableTest {
   fun collapsedSeriesHidesBooks() {
     composeRule.setContent {
       // QoLissen: no Hilt here for the actions of a book
-      CompositionLocalProvider(LocalBookActionsEnabled provides false) {
+      CompositionLocalProvider(LocalHiltAvailable provides false) {
         SeriesComposable(
           series = series(),
           expanded = false,
@@ -90,7 +90,7 @@ class SeriesComposableTest {
   fun expandedSeriesRendersItsBooks() {
     composeRule.setContent {
       // QoLissen: no Hilt here for the actions of a book
-      CompositionLocalProvider(LocalBookActionsEnabled provides false) {
+      CompositionLocalProvider(LocalHiltAvailable provides false) {
         SeriesComposable(
           series = series(),
           expanded = true,

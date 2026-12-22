@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import io.github.rosgardius.qolissen.ui.LocalHiltAvailable
 import kotlinx.coroutines.flow.StateFlow
 import org.grakovne.lissen.R
 import org.grakovne.lissen.common.LibraryGrouping
@@ -30,8 +31,10 @@ fun LibraryCountCaption(
   count: StateFlow<Int>,
   grouping: LibraryGrouping,
   visible: Boolean,
-  viewModel: LibraryCountViewModel = hiltViewModel(),
 ) {
+  if (LocalHiltAvailable.current.not()) return
+
+  val viewModel: LibraryCountViewModel = hiltViewModel()
   val total by count.collectAsState()
   val settings by viewModel.settings.collectAsState()
   val standalone by viewModel.standalone.collectAsState()

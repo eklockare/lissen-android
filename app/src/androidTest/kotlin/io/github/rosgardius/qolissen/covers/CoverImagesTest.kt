@@ -5,10 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -48,6 +51,21 @@ class CoverImagesTest {
     // the cover itself in the middle, the blurred backdrop of the same color at the sides
     assertEquals(Color.RED, nearest(bitmap.getPixel(512, 512)))
     assertEquals(Color.RED, nearest(bitmap.getPixel(10, 512)))
+  }
+
+  @Test
+  fun convertsAWideColorCoverToSrgb() {
+    val bitmap = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888, true, ColorSpace.get(ColorSpace.Named.DISPLAY_P3))
+    Canvas(bitmap).drawColor(Color.RED)
+    val source =
+      File(folder.apply { mkdirs() }, "p3.png").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    val dest = File(folder, "dest")
+
+    CoverImages.prepare(source, dest, context)
+
+    val prepared = ImageDecoder.decodeBitmap(ImageDecoder.createSource(dest))
+    assertTrue(prepared.colorSpace?.isSrgb == true)
+    assertEquals(500, prepared.width)
   }
 
   @Test

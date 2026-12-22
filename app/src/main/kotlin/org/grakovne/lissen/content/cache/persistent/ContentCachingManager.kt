@@ -16,6 +16,7 @@ import io.github.rosgardius.qolissen.downloads.ReadyChapters
 import io.github.rosgardius.qolissen.downloads.ResumableDownload
 import io.github.rosgardius.qolissen.downloads.StopReason
 import io.github.rosgardius.qolissen.stream.PlaybackCacheCopies
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
@@ -28,6 +29,7 @@ import org.grakovne.lissen.content.cache.common.findRelatedFiles
 import org.grakovne.lissen.content.cache.persistent.api.CachedBookRepository
 import org.grakovne.lissen.content.cache.persistent.api.CachedLibraryRepository
 import org.grakovne.lissen.domain.BookFile
+import org.grakovne.lissen.domain.BookPlaylist
 import org.grakovne.lissen.domain.CacheStatus
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.DownloadOption
@@ -122,7 +124,8 @@ class ContentCachingManager
       // the library list is retried with the next book
       cacheLibraries(channel)
 
-      cacheBookInfo(mediaItem, requestedChapters)
+      // the first chapters recorded brought the playlists; a book without them keeps those it has in the cache
+      cacheBookInfo(if (recorded) mediaItem else withPlaylists(mediaItem, channel), requestedChapters)
       emit(CacheState(CacheStatus.Completed))
     }
 
@@ -131,6 +134,19 @@ class ContentCachingManager
       chapter: PlayingChapter,
     ) {
       Timber.d("Dropping cache for ${item.id}, chapter=${chapter.id}")
+
+      val cachedBook = bookRepository.fetchBook(item.id)
+
+      // a file shared with a remaining cached chapter must survive the drop
+      val remainingCachedChapters =
+        cachedBook
+          ?.chapters
+          ?.filter { it.available && it.id != chapter.id }
+          .orEmpty()
+
+      val protectedFileIds =
+        findRequestedFiles(cachedBook ?: item, remainingCachedChapters).mapTo(mutableSetOf()) { it.id }
+
       bookRepository
         .cacheBook(
           book = item,
@@ -138,7 +154,16 @@ class ContentCachingManager
           droppedChapters = listOf(chapter),
         )
 
-      findRequestedFiles(item, listOf(chapter))
+      deleteChapterFiles(item, listOf(chapter), protectedFileIds)
+    }
+
+    private suspend fun deleteChapterFiles(
+      item: DetailedItem,
+      chapters: List<PlayingChapter>,
+      skipFileIds: Set<String> = emptySet(),
+    ) {
+      findRequestedFiles(item, chapters)
+        .filterNot { it.id in skipFileIds }
         .forEach { file ->
           val binaryContent = properties.provideMediaCachePatch(item.id, file.id)
 
@@ -312,8 +337,8 @@ class ContentCachingManager
     }
 
     /**
-     * QoLissen: records [chapters] as available while the book goes on downloading. The cover comes with the first
-     * of them, so the book shows up offline with it. The server's progress is written only for a book without local
+     * QoLissen: records [chapters] as available while the book goes on downloading. The cover and the playlists come
+     * with the first of them, so the book shows up offline with them. The server's progress is written only for a book without local
      * progress: it was fetched when the attempt began and would turn back the position of a book being listened to.
      */
     private suspend fun recordReadyChapters(
@@ -324,9 +349,10 @@ class ContentCachingManager
     ) {
       Timber.d("Chapters ready in ${book.id}: ${chapters.joinToString { it.id }}")
       if (first) cacheBookCover(book, channel)
+      val described = if (first) withPlaylists(book, channel) else book
 
       val keepServerProgress = first && bookRepository.fetchMediaProgress(book.id) == null
-      bookRepository.cacheBook(if (keepServerProgress) book else book.copy(progress = null), chapters, emptyList())
+      bookRepository.cacheBook(if (keepServerProgress) described else described.copy(progress = null), chapters, emptyList())
     }
 
     private suspend fun cacheBookCover(
@@ -390,6 +416,32 @@ class ContentCachingManager
         .cacheBook(book, fetchedChapters, emptyList())
         .let { CacheState(CacheStatus.Completed) }
 
+    // Playlists are only needed by the local cache (grouping); fetchBook deliberately
+    // skips them, so resolve them here, only for books actually being cached.
+    // Incidental like the cover: a failure here must not lose the downloaded audio.
+    private suspend fun withPlaylists(
+      book: DetailedItem,
+      channel: MediaChannel,
+    ): DetailedItem =
+      book.libraryId
+        ?.let { fetchItemPlaylists(channel, it, book.id) }
+        ?.let { book.copy(playlists = it) }
+        ?: book
+
+    private suspend fun fetchItemPlaylists(
+      channel: MediaChannel,
+      libraryId: String,
+      itemId: String,
+    ): List<BookPlaylist>? =
+      try {
+        channel.fetchItemPlaylists(libraryId, itemId)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Timber.w("Unable to fetch playlists for $itemId: ${e.message}")
+        null
+      }
+
     private suspend fun cacheLibraries(channel: MediaChannel): CacheState {
       if (downloadRun.librariesCached) return CacheState(CacheStatus.Completed)
 
@@ -402,6 +454,7 @@ class ContentCachingManager
             CacheState(CacheStatus.Completed)
           },
           onFailure = {
+            Timber.w("Unable to refresh libraries during caching: ${it.code}")
             CacheState(CacheStatus.Error)
           },
         )

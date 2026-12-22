@@ -1,6 +1,12 @@
-## New
-- Covers can be switched off in Settings → Appearance: none is downloaded or shown, lists and the player are text only
-
-## Changed
-- Covers are downloaded as they are and made smaller on the phone, and the library no longer waits for them to load
-- The series progress in the player shows the place in the series: the books before the playing one count as listened, whatever their own progress
+## Lissen 1.13.8 -> 1.14.0
+- The library can be shown as a grid of covers: Show library as → Grid in the quick settings of the library. A series opens under its row or on a separate screen, as set; a long press opens the same actions as in the list
+- A small 1×1 widget with the cover: a tap anywhere on it plays or pauses
+- Back in the app, a paused book moves on to the position reached on another device
+- The search shows matches by title and series at once, books of matching authors follow
+- Books open with fewer requests to the server
+- After a change of the certificate or header settings, playback uses them without a restart of the app
+- The connection settings show the current server address as soon as the local addresses change
+- Deleting a downloaded chapter keeps the file if another downloaded chapter needs it
+- Covers with an unusual color profile no longer crash the media controls of Android 17
+- The position slider in the player is aligned with the times under it
+- The Russian translation is complete, other translations are updated

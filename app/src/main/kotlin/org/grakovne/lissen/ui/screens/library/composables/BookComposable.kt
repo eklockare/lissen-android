@@ -37,6 +37,8 @@ import io.github.rosgardius.qolissen.downloads.ui.rememberBookActions
 import org.grakovne.lissen.R
 import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.domain.Book
+import org.grakovne.lissen.domain.LibraryViewSettings
+import org.grakovne.lissen.domain.LibraryViewType
 import org.grakovne.lissen.ui.components.AsyncShimmeringImage
 import org.grakovne.lissen.ui.components.BookCoverKey
 import org.grakovne.lissen.ui.navigation.AppNavigationService
@@ -49,6 +51,8 @@ fun BookComposable(
   imageLoader: ImageLoader,
   navController: AppNavigationService,
   grouping: LibraryGrouping = LibraryGrouping.NONE,
+  viewSettings: LibraryViewSettings = LibraryViewSettings(),
+  sequence: String? = null,
   leading: (@Composable () -> Unit)? = null,
 ) {
   // QoLissen: the long press opens the actions of the book
@@ -57,6 +61,9 @@ fun BookComposable(
   LibraryItemRowComposable(
     coverItemId = book.id,
     title = book.title,
+    gridTitle = sequence?.let { "$it. ${book.title}" } ?: book.title,
+    gridSubtitle = book.author.takeIf { grouping != LibraryGrouping.AUTHOR },
+    viewSettings = viewSettings,
     testTag = "bookItem_${book.id}",
     imageLoader = imageLoader,
     onClick = { navController.showPlayer(book.id, book.title, book.subtitle) },
@@ -74,6 +81,9 @@ fun LibraryItemRowComposable(
   imageLoader: ImageLoader,
   onClick: () -> Unit,
   leading: (@Composable () -> Unit)? = null,
+  gridTitle: String = title,
+  gridSubtitle: String? = null,
+  viewSettings: LibraryViewSettings = LibraryViewSettings(),
   metadata: @Composable () -> Unit,
   actions: RowActions? = null, // QoLissen: the actions of a book
 ) {
@@ -88,6 +98,25 @@ fun LibraryItemRowComposable(
         .data(BookCoverKey(coverItemId))
         .build()
     }
+
+  val cover: @Composable (Modifier) -> Unit = { modifier ->
+    AsyncShimmeringImage(
+      imageRequest = imageRequest,
+      imageLoader = imageLoader,
+      contentDescription = null,
+      contentScale = ContentScale.FillBounds,
+      modifier =
+        modifier
+          .aspectRatio(1f)
+          .clip(RoundedCornerShape(4.dp)),
+      error = painterResource(R.drawable.cover_fallback),
+    )
+  }
+
+  if (viewSettings.type == LibraryViewType.GRID) {
+    LibraryGridItemComposable(gridTitle, gridSubtitle, testTag, onClick, actions = actions, cover = cover)
+    return
+  }
 
   Row(
     modifier =
@@ -107,18 +136,7 @@ fun LibraryItemRowComposable(
     leading?.invoke()
 
     if (coversShown()) { // QoLissen
-      AsyncShimmeringImage(
-        imageRequest = imageRequest,
-        imageLoader = imageLoader,
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier =
-          Modifier
-            .size(LibraryItemCoverSize)
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(4.dp)),
-        error = painterResource(R.drawable.cover_fallback),
-      )
+      cover(Modifier.size(LibraryItemCoverSize))
 
       Spacer(Modifier.width(16.dp))
     }

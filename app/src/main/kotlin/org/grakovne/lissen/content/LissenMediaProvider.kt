@@ -170,6 +170,24 @@ class LissenMediaProvider
       )
     }
 
+    suspend fun searchBooksByAuthors(
+      libraryId: String,
+      query: String,
+      limit: Int,
+      excludeIds: Set<String> = emptySet(),
+    ): OperationResult<List<Book>> =
+      when (preferences.isForceCache()) {
+        // The local search already covers authors; there is no second page to fetch.
+        true -> {
+          OperationResult.Success(emptyList())
+        }
+
+        false -> {
+          providePreferredChannel()
+            .searchBooksByAuthors(libraryId = libraryId, query = query, limit = limit, excludeIds = excludeIds)
+        }
+      }
+
     suspend fun fetchBooks(
       libraryId: String,
       pageSize: Int,
@@ -375,6 +393,17 @@ class LissenMediaProvider
       return fetched.flatMap { prepareForPlayback(it) }
     }
 
+    /** Server-only fetch for the foreground refresh: no force-cache short-circuit, no cached fallback. */
+    suspend fun fetchBookFromServer(
+      bookId: String,
+      libraryType: LibraryType? = null,
+    ): OperationResult<DetailedItem> =
+      provideChannelFor(libraryType)
+        .fetchBook(bookId)
+        .map { ChapterOrdering.canonical(it) }
+        .map { mergeLocalItemProgress(it) }
+        .flatMap { prepareForPlayback(it) }
+
     private suspend fun fetchCachedBook(bookId: String): OperationResult<DetailedItem>? =
       localCacheRepository.fetchBook(bookId)?.let { OperationResult.Success(it) }
 
@@ -576,7 +605,7 @@ class LissenMediaProvider
 
     fun fetchConnectionHost() = providePreferredChannel().fetchConnectionHost()
 
-    suspend fun fetchConnectionInfo() = providePreferredChannel().fetchConnectionInfo()
+    suspend fun fetchServerVersion() = providePreferredChannel().fetchServerVersion()
 
     fun provideAuthService(): ChannelAuthService = channelProvider.provideChannelAuth()
 

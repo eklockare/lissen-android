@@ -19,14 +19,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import io.github.rosgardius.qolissen.ui.LocalHiltAvailable
 import org.grakovne.lissen.R
 
 /** Above the mini player of the library and the group screens while the queue holds books of the user; a tap opens the queue. */
 @Composable
-fun DownloadsBanner(
-  onOpen: () -> Unit,
-  viewModel: DownloadsViewModel = hiltViewModel(),
-) {
+fun DownloadsBanner(onOpen: () -> Unit) {
+  if (LocalHiltAvailable.current.not()) return
+
+  val viewModel: DownloadsViewModel = hiltViewModel()
   val state by viewModel.queueState.collectAsState()
   val summary = state.summary?.takeIf { state.rows.isNotEmpty() } ?: return
 

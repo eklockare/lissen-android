@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +39,7 @@ import io.github.rosgardius.qolissen.downloads.DownloadQueue
 import io.github.rosgardius.qolissen.downloads.SeriesDownloads
 import io.github.rosgardius.qolissen.recent.ProgressReset
 import io.github.rosgardius.qolissen.ui.ConfirmDialog
+import io.github.rosgardius.qolissen.ui.LocalHiltAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -311,9 +311,6 @@ private data class Target(
   val state: BookDownloadState?,
 )
 
-/** False where there is no Hilt to give the view model: tests of the rows in a plain activity. */
-val LocalBookActionsEnabled = staticCompositionLocalOf { true }
-
 /** The test tag of the card of [itemId] in "Continue listening". */
 fun continueListeningTag(itemId: String) = "$CONTINUE_LISTENING_TAG$itemId"
 
@@ -323,7 +320,7 @@ fun continueListeningTag(itemId: String) = "$CONTINUE_LISTENING_TAG$itemId"
  */
 @Composable
 fun rememberBookActions(onProgressReset: (String) -> Unit = {}): BookActions? {
-  if (LocalBookActionsEnabled.current.not()) return null
+  if (LocalHiltAvailable.current.not()) return null
 
   val viewModel: BookActionsViewModel = hiltViewModel()
   if (remember(viewModel) { viewModel.available() }.not()) return null
@@ -450,13 +447,12 @@ private fun BookActionsSheet(
         if (index > 0) HorizontalDivider()
 
         ListItem(
-          headlineContent = { Text(text = stringResource(action.text), style = typography.bodyMedium) },
           modifier =
             Modifier
               .fillMaxWidth()
               .testTag("$ACTION_TAG${action.name}")
               .clickable(role = Role.Button) { onAction(action) },
-        )
+        ) { Text(text = stringResource(action.text), style = typography.bodyMedium) }
       }
     }
   }

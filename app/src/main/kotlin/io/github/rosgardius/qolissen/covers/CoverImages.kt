@@ -13,6 +13,7 @@ import androidx.core.graphics.scale
 import com.hoko.blur.HokoBlur
 import com.hoko.blur.HokoBlur.MODE_GAUSSIAN
 import com.hoko.blur.HokoBlur.SCHEME_NATIVE
+import org.grakovne.lissen.content.cache.common.ensureSrgb
 import timber.log.Timber
 import java.io.File
 import java.io.OutputStream
@@ -69,7 +70,8 @@ object CoverImages {
   /**
    * Writes the downloaded image [source] to [dest] as a square cover of at most [COVER_SIZE]. An image that
    * already fits is kept as it is; otherwise it is scaled down, put on a blurred backdrop of itself when far
-   * from square, and saved as JPEG. What cannot be decoded is kept as it is.
+   * from square, and saved as JPEG. What cannot be decoded is kept as it is. The cover is always in sRGB, as
+   * upstream makes it: other colour profiles crash the media controls of Android 17.
    */
   fun prepare(
     source: File,
@@ -88,13 +90,14 @@ object CoverImages {
       }
 
     if (square == null) {
-      CoverCache.writeAtomically(dest) { source.copyTo(it, overwrite = true) }
+      CoverCache.writeAtomically(dest) { source.copyTo(it, overwrite = true).ensureSrgb() }
       return
     }
 
     try {
       CoverCache.writeAtomically(dest) { file ->
         file.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        file.ensureSrgb()
       }
     } finally {
       square.recycle()

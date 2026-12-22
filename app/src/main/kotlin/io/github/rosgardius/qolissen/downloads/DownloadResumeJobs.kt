@@ -57,7 +57,7 @@ class DownloadResumeJobs
 
       // any answer but a failure to reach the server will do: the app sorts out the rest
       val answered =
-        mediaProvider.fetchConnectionInfo().fold(
+        mediaProvider.fetchServerVersion().fold(
           onSuccess = { true },
           onFailure = { it.code != OperationError.NetworkError && it.code != OperationError.InternalError },
         )

@@ -1,17 +1,17 @@
 package org.grakovne.lissen.ui.screens.player.composable
 
 import android.view.View
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.Slider
-import androidx.compose.material.SliderDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PauseCircleFilled
 import androidx.compose.material.icons.rounded.PlayCircleFilled
@@ -21,6 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.rosgardius.qolissen.a11y.QuietLiveValue
 import io.github.rosgardius.qolissen.a11y.quietLive
@@ -84,8 +88,7 @@ fun TrackControlComposable(
     modifier =
       modifier
         .testTag("trackControls")
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp),
+        .fillMaxWidth(),
   ) {
     val positionLabel = stringResource(R.string.a11y_playback_position)
 
@@ -105,6 +108,7 @@ fun TrackControlComposable(
       modifier =
         Modifier
           .fillMaxWidth()
+          .padding(horizontal = 10.dp)
           .quietLive("position") {
             val duration = viewModel.currentChapterDuration.value
             val position = if (isDragging) sliderPosition else safeSliderPosition(viewModel.currentChapterPosition.value, duration)
@@ -136,8 +140,21 @@ fun TrackControlComposable(
             }
           },
     ) {
+      val sliderRange = 0f..safeSliderDuration(currentTrackDuration)
+      val sliderState = remember(sliderRange) { SliderState(trackRange = sliderRange) }
+      sliderState.value = sliderPosition.toFloat()
+      val sliderColors =
+        SliderDefaults.colors(
+          thumbColor = colorScheme.primary,
+          activeTrackColor = colorScheme.primary,
+          inactiveTrackColor = colorScheme.primary.copy(alpha = 0.24f),
+        )
+      val sliderInteractionSource = remember { MutableInteractionSource() }
+      // The thumb gets its own idle source so it keeps its round shape while dragged.
+      val thumbInteractionSource = remember { MutableInteractionSource() }
+
       Slider(
-        value = sliderPosition.toFloat(),
+        state = sliderState,
         onValueChange = { newPosition ->
           isDragging = true
           sliderPosition = newPosition.toDouble()
@@ -146,18 +163,34 @@ fun TrackControlComposable(
           isDragging = false
           viewModel.seekTo(sliderPosition)
         },
-        valueRange = 0f..safeSliderDuration(currentTrackDuration),
-        colors =
-          SliderDefaults.colors(
-            thumbColor = colorScheme.primary,
-            activeTrackColor = colorScheme.primary,
-          ),
+        colors = sliderColors,
+        interactionSource = sliderInteractionSource,
+        thumb = {
+          SliderDefaults.Thumb(
+            interactionSource = thumbInteractionSource,
+            colors = sliderColors,
+            thumbSize = DpSize(20.dp, 20.dp),
+          )
+        },
+        track = {
+          SliderDefaults.Track(
+            sliderState = it,
+            modifier = Modifier.height(4.dp),
+            colors = sliderColors,
+            drawStopIndicator = null,
+            thumbTrackGapSize = 0.dp,
+            trackInsideCornerSize = 2.dp,
+          )
+        },
         modifier = Modifier.fillMaxWidth(),
       )
     }
 
     Box(
-      modifier = Modifier.fillMaxWidth(),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp),
     ) {
       Column {
         Row(

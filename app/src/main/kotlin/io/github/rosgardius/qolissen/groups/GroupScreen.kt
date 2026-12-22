@@ -307,6 +307,8 @@ private fun GroupCover(
   state: GroupState,
   imageLoader: ImageLoader,
 ) {
+  val size = Modifier.size(LibraryItemCoverSize)
+
   when (ref.kind) {
     GroupKind.SERIES, GroupKind.PLAYLIST -> {
       val coverIds =
@@ -318,9 +320,9 @@ private fun GroupCover(
         }
       if (coverIds.isEmpty()) {
         // the vector has no size of its own, and an Image with FillBounds fails to draw it
-        GroupDrawableCover(R.drawable.cover_fallback_png)
+        GroupDrawableCover(R.drawable.cover_fallback_png, size)
       } else {
-        GroupCoverStack(groupId = ref.id, coverItemIds = coverIds, imageLoader = imageLoader)
+        GroupCoverStack(groupId = ref.id, coverItemIds = coverIds, imageLoader = imageLoader, modifier = size)
       }
     }
 
@@ -333,8 +335,7 @@ private fun GroupCover(
         contentDescription = null,
         contentScale = ContentScale.FillBounds,
         modifier =
-          Modifier
-            .size(LibraryItemCoverSize)
+          size
             .aspectRatio(1f)
             .clip(RoundedCornerShape(4.dp)),
         error = painterResource(R.drawable.author_fallback),
@@ -342,11 +343,11 @@ private fun GroupCover(
     }
 
     GroupKind.GENRE -> {
-      GroupDrawableCover(R.drawable.genre_fallback)
+      GroupDrawableCover(R.drawable.genre_fallback, size)
     }
 
     GroupKind.NARRATOR -> {
-      GroupDrawableCover(R.drawable.narrator_fallback)
+      GroupDrawableCover(R.drawable.narrator_fallback, size)
     }
   }
 }
