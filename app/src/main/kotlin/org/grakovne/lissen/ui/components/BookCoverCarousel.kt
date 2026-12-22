@@ -42,6 +42,9 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.rosgardius.qolissen.covers.coversShown
+import io.github.rosgardius.qolissen.covers.textCard
+import io.github.rosgardius.qolissen.covers.textCardPadding
+import io.github.rosgardius.qolissen.covers.textCardRow
 import io.github.rosgardius.qolissen.downloads.ui.RowActions
 import org.grakovne.lissen.R
 import org.grakovne.lissen.ui.adaptive.recentBookItemWidth
@@ -73,7 +76,8 @@ fun BookCoverCarousel(
       Modifier
         .fillMaxWidth()
         .horizontalScroll(rememberScrollState())
-        .then(modifier),
+        .then(modifier)
+        .textCardRow(), // QoLissen
     horizontalArrangement =
       when (centered) {
         true -> Arrangement.spacedBy(CAROUSEL_SPACING, Alignment.CenterHorizontally)
@@ -119,6 +123,7 @@ private fun BookCoverCarouselItem(
     modifier =
       Modifier
         .width(width)
+        .textCard() // QoLissen
         .then(testTag?.let { Modifier.testTag(it) } ?: Modifier)
         .semantics(mergeDescendants = true) {
           actions?.let { customActions = it.custom }
@@ -128,7 +133,8 @@ private fun BookCoverCarouselItem(
           role = Role.Button,
           onLongClickLabel = actions?.label,
           onLongClick = actions?.onLongClick,
-        ) { onClick() },
+        ) { onClick() }
+        .textCardPadding(), // QoLissen
   ) {
     Column(
       modifier = Modifier.fillMaxWidth(),
@@ -157,7 +163,7 @@ private fun BookCoverCarouselItem(
 
       when (book.progress) {
         null -> {
-          Spacer(modifier = Modifier.height(8.dp))
+          if (coversShown()) Spacer(modifier = Modifier.height(8.dp)) // QoLissen
         }
 
         else -> {
@@ -206,7 +212,7 @@ private fun BookCoverCarouselItem(
       Text(
         text = book.title,
         style = typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-        maxLines = 1,
+        maxLines = if (coversShown()) 1 else 2, // QoLissen
         overflow = TextOverflow.Ellipsis,
       )
 

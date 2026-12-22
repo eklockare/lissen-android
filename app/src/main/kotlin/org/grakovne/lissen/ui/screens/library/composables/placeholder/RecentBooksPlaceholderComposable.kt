@@ -22,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.valentinilk.shimmer.shimmer
+import io.github.rosgardius.qolissen.covers.TextCardPlaceholder
+import io.github.rosgardius.qolissen.covers.coversShown
 import org.grakovne.lissen.ui.adaptive.recentBookItemWidth
 import org.grakovne.lissen.viewmodel.LibraryViewModel
 
@@ -51,6 +53,12 @@ fun RecentBookItemComposable(
   width: Dp,
   libraryViewModel: LibraryViewModel,
 ) {
+  // QoLissen
+  if (!coversShown()) {
+    TextCardPlaceholder(width)
+    return
+  }
+
   Column(
     modifier =
       Modifier
