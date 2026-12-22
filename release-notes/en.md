@@ -2,6 +2,7 @@
 - A book or a whole series can be marked as finished: a long press on it, or the button on the screen of the series. The position in the book is kept
 - The list of chapters in the player can be hidden in Settings → Appearance: the cover and the controls take the whole screen, the chapters open with the Chapters button
 - Downloading a series can take its finished books too: Settings → Downloads → Download finished books of a series. Off by default
+- Export and import of the configuration keep the settings of QoLissen too. Compatibility with Lissen is kept both ways
 
 ## Changed
 - The widgets name the app in the list of widgets, and the app and the book to a screen reader

@@ -2,6 +2,7 @@ package org.grakovne.lissen.persistence.preferences
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.rosgardius.qolissen.backup.ForkSettings
 import org.grakovne.lissen.common.moshi
 import java.io.File
 import javax.inject.Inject
@@ -13,19 +14,21 @@ class LissenConfigProvider
   constructor(
     @param:ApplicationContext private val context: Context,
     private val backupManager: SettingsBackupManager,
+    private val forkSettings: ForkSettings, // QoLissen
   ) {
     private val adapter = moshi.adapter(SettingsBackup::class.java)
 
     fun exportConfigFile(): File? =
       runCatching {
         File(context.cacheDir, FILE_CONFIG_NAME)
-          .apply { writeText(adapter.toJson(backupManager.exportSettings())) }
+          .apply { writeText(adapter.toJson(backupManager.exportSettings().copy(qolissen = forkSettings.export()))) }
       }.getOrNull()
 
     fun importConfig(json: String): Boolean =
       runCatching { adapter.fromJson(json) }
         .getOrNull()
         ?.also(backupManager::importSettings)
+        ?.also { it.qolissen?.let(forkSettings::import) } // QoLissen
         ?.let { true }
         ?: false
 

@@ -2,6 +2,7 @@ package org.grakovne.lissen.persistence.preferences
 
 import androidx.annotation.Keep
 import com.squareup.moshi.JsonClass
+import io.github.rosgardius.qolissen.backup.ForkSettingsBackup
 import org.grakovne.lissen.common.LibraryOrderingConfiguration
 import org.grakovne.lissen.domain.EqualizerSettings
 import org.grakovne.lissen.domain.LibraryViewSettings
@@ -44,6 +45,7 @@ data class SettingsBackup(
   val userAgent: String? = null,
   val customHeaders: List<ServerRequestHeader>? = null,
   val localUrls: List<LocalUrl>? = null,
+  val qolissen: ForkSettingsBackup? = null, // QoLissen
 ) {
   companion object {
     const val SCHEMA_VERSION = 1

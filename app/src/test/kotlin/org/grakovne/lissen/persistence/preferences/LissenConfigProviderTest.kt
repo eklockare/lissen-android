@@ -1,6 +1,8 @@
 package org.grakovne.lissen.persistence.preferences
 
 import android.content.Context
+import io.github.rosgardius.qolissen.backup.ForkSettings
+import io.github.rosgardius.qolissen.backup.ForkSettingsBackup
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -17,11 +19,12 @@ import java.io.File
 class LissenConfigProviderTest {
   private val context = mockk<Context>(relaxed = true)
   private val backupManager = mockk<SettingsBackupManager>(relaxed = true)
+  private val forkSettings = mockk<ForkSettings>(relaxed = true) { every { export() } returns ForkSettingsBackup() }
   private lateinit var provider: LissenConfigProvider
 
   @BeforeEach
   fun setup() {
-    provider = LissenConfigProvider(context, backupManager)
+    provider = LissenConfigProvider(context, backupManager, forkSettings)
   }
 
   @Nested
