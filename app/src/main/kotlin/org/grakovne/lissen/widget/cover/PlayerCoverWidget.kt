@@ -36,6 +36,7 @@ import androidx.glance.semantics.testTag
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.media3.session.R.drawable.media3_icon_pause
 import androidx.media3.session.R.drawable.media3_icon_play
+import io.github.rosgardius.qolissen.widget.WidgetLabels
 import org.grakovne.lissen.R.drawable
 import org.grakovne.lissen.ui.theme.WidgetBackgroundDark
 import org.grakovne.lissen.ui.theme.WidgetBackgroundLight
@@ -77,6 +78,7 @@ open class PlayerCoverWidget : GlanceAppWidget() {
 
     val playingItemId = state[bookId] ?: ""
     val isPlayingNow = state[isPlaying] ?: false
+    val bookTitle = state[title] ?: "" // QoLissen: for the screen reader
 
     val size = LocalSize.current
     val density = context.resources.displayMetrics.density
@@ -117,7 +119,8 @@ open class PlayerCoverWidget : GlanceAppWidget() {
           .run {
             when {
               wholeTileToggles -> {
-                semantics { contentDescription = playPauseDescription }.clickable(onClick = togglePlayback)
+                semantics { contentDescription = WidgetLabels.button(context, playPauseDescription, bookTitle) }
+                  .clickable(onClick = togglePlayback)
               }
 
               else -> {
@@ -131,7 +134,7 @@ open class PlayerCoverWidget : GlanceAppWidget() {
     ) {
       Image(
         provider = coverImageProvider,
-        contentDescription = null,
+        contentDescription = if (wholeTileToggles) null else WidgetLabels.app(context, bookTitle),
         contentScale = ContentScale.Crop,
         modifier = GlanceModifier.fillMaxSize(),
       )
@@ -177,6 +180,7 @@ open class PlayerCoverWidget : GlanceAppWidget() {
 
     val coverPath = stringPreferencesKey("player_widget_key_cover")
     val bookId = stringPreferencesKey("player_widget_key_id")
+    val title = stringPreferencesKey("player_widget_key_title")
     val isPlaying = booleanPreferencesKey("player_widget_key_is_playing")
   }
 }

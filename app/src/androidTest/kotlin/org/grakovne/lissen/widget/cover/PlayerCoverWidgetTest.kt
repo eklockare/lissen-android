@@ -5,8 +5,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.testing.unit.hasContentDescriptionEqualTo
 import androidx.glance.testing.unit.hasTestTag
 import androidx.test.core.app.ApplicationProvider
+import org.grakovne.lissen.R
 import org.junit.Test
 
 class PlayerCoverWidgetTest {
@@ -42,5 +44,22 @@ class PlayerCoverWidgetTest {
 
       onNode(hasTestTag(PlayerCoverWidget.playTestTag)).assertExists()
       onNode(hasTestTag(PlayerCoverWidget.pauseTestTag)).assertDoesNotExist()
+    }
+
+  @Test
+  fun namesTheAppAndTheBookNextToTheButton() =
+    runGlanceAppWidgetUnitTest {
+      setAppWidgetSize(DpSize(160.dp, 160.dp))
+      setState(
+        preferencesOf(
+          PlayerCoverWidget.bookId to "book-1",
+          PlayerCoverWidget.title to "Dune",
+          PlayerCoverWidget.isPlaying to true,
+        ),
+      )
+      provideComposable { PlayerCoverWidget().Content(context) }
+
+      onNode(hasContentDescriptionEqualTo("${context.getString(R.string.app_name)}, Dune")).assertExists()
+      onNode(hasContentDescriptionEqualTo(context.getString(R.string.a11y_pause))).assertExists()
     }
 }

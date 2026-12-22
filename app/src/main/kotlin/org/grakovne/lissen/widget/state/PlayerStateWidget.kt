@@ -42,6 +42,7 @@ import androidx.glance.text.FontFamily.Companion.SansSerif
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.media3.session.R
+import io.github.rosgardius.qolissen.widget.WidgetLabels
 import org.grakovne.lissen.R.drawable
 import org.grakovne.lissen.ui.theme.LightBackground
 import org.grakovne.lissen.ui.theme.MediumBackground
@@ -125,7 +126,7 @@ class PlayerStateWidget : GlanceAppWidget() {
           Image(
             contentScale = ContentScale.FillBounds,
             provider = coverImageProvider,
-            contentDescription = null,
+            contentDescription = WidgetLabels.app(context), // QoLissen: the texts next to it name the book
             modifier =
               GlanceModifier
                 .size(80.dp)

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- QoLissen additions to the upstream manifest: the in-app updater, the session upload job, downloads. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- lets a self-update go through without the install dialog (Android 12+) -->
@@ -61,5 +62,24 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- upstream widgets, named with the app -->
+        <receiver
+            android:name="org.grakovne.lissen.widget.state.PlayerStateWidgetReceiver"
+            android:exported="true"
+            android:label="@string/qol_widget_state_label"
+            tools:replace="android:label" />
+
+        <receiver
+            android:name="org.grakovne.lissen.widget.cover.PlayerCoverWidgetReceiver"
+            android:exported="true"
+            android:label="@string/qol_widget_cover_label"
+            tools:replace="android:label" />
+
+        <receiver
+            android:name="org.grakovne.lissen.widget.cover.PlayerCoverSmallWidgetReceiver"
+            android:exported="true"
+            android:label="@string/qol_widget_small_label"
+            tools:replace="android:label" />
     </application>
 </manifest>

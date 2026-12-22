@@ -69,11 +69,12 @@ class WidgetFlowE2eTest {
 
       device.pressHome()
       val host = widgetHost(label)
-      // The widget re-renders with the pause control once playback state propagates
-      waitForIn(host, By.desc("Pause")).click()
+      // The widget re-renders with the pause control once playback state propagates;
+      // QoLissen: the small one names the app and the book too
+      waitForIn(host, By.descContains("Pause")).click()
       awaitMediaSessionState("PAUSED(2)")
 
-      waitForIn(host, By.desc("Play")).click()
+      waitForIn(host, By.descContains("Play")).click()
       awaitMediaSessionState("PLAYING(3)")
     }
 

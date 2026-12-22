@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasClickAction
-import androidx.glance.testing.unit.hasContentDescription
+import androidx.glance.testing.unit.hasContentDescriptionEqualTo
 import androidx.glance.testing.unit.hasTestTag
 import androidx.test.core.app.ApplicationProvider
 import org.grakovne.lissen.R
@@ -69,12 +69,13 @@ class PlayerCoverSmallWidgetTest {
       setState(
         preferencesOf(
           PlayerCoverWidget.bookId to "book-1",
+          PlayerCoverWidget.title to "Dune",
           PlayerCoverWidget.isPlaying to true,
         ),
       )
       provideComposable { PlayerCoverSmallWidget().Content(context) }
 
       onAllNodes(hasClickAction())
-        .assertAll(hasContentDescription(context.getString(R.string.a11y_pause)))
+        .assertAll(hasContentDescriptionEqualTo("${context.getString(R.string.app_name)}: ${context.getString(R.string.a11y_pause)}, Dune"))
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QoLissen: names of the widgets, with the app in them: a launcher reads them on the home screen. -->
+<resources>
+    <string name="qol_widget_state_label">QoLissen: сейчас играет</string>
+    <string name="qol_widget_cover_label">QoLissen: сейчас играет (обложка)</string>
+    <string name="qol_widget_small_label">QoLissen: сейчас играет (малый)</string>
+</resources>

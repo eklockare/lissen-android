@@ -1,3 +1,6 @@
+## Changed
+- The widgets name the app in the list of widgets, and the app and the book to a screen reader
+
 ## Lissen 1.13.8 -> 1.14.0
 - The library can be shown as a grid of covers: Show library as → Grid in the quick settings of the library. A series opens under its row or on a separate screen, as set; a long press opens the same actions as in the list
 - A small 1×1 widget with the cover: a tap anywhere on it plays or pauses

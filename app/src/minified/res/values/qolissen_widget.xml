@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The upstream names: the minifiedTest E2E suite finds the widgets by them. -->
+<resources>
+    <string name="qol_widget_state_label">Now playing</string>
+    <string name="qol_widget_cover_label">Now playing (cover)</string>
+    <string name="qol_widget_small_label">Now playing (small)</string>
+</resources>
