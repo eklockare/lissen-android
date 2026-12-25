@@ -36,6 +36,18 @@ class LibraryOrderingRequestConverterTest {
   }
 
   @Test
+  fun `server rating option falls back to the title field`() {
+    val (field, _) = converter.apply(config(LibraryOrderingOption.SERVER_RATING))
+    assertEquals("media.metadata.title", field)
+  }
+
+  @Test
+  fun `audible rating option falls back to the title field`() {
+    val (field, _) = converter.apply(config(LibraryOrderingOption.AUDIBLE_RATING))
+    assertEquals("media.metadata.title", field)
+  }
+
+  @Test
   fun `ascending direction maps to 0`() {
     val (_, dir) = converter.apply(config(direction = LibraryOrderingDirection.ASCENDING))
     assertEquals("0", dir)

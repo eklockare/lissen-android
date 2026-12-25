@@ -17,6 +17,10 @@ class LibraryOrderingRequestConverter
           LibraryOrderingOption.AUTHOR -> "media.metadata.authorName"
           LibraryOrderingOption.CREATED_AT -> "addedAt"
           LibraryOrderingOption.UPDATED_AT -> "mtimeMs"
+          // The server has no sortable column for plus-fork ratings; the paging
+          // source sorts these locally and only needs a stable server order.
+          LibraryOrderingOption.SERVER_RATING -> "media.metadata.title"
+          LibraryOrderingOption.AUDIBLE_RATING -> "media.metadata.title"
         }
 
       val direction =

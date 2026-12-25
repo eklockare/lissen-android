@@ -17,6 +17,9 @@ class PodcastOrderingRequestConverter
           LibraryOrderingOption.AUTHOR -> "media.metadata.author"
           LibraryOrderingOption.CREATED_AT -> "addedAt"
           LibraryOrderingOption.UPDATED_AT -> "mtimeMs"
+          // Book-only rating sorts; podcasts have no such ratings, so fall back to title.
+          LibraryOrderingOption.SERVER_RATING -> "media.metadata.title"
+          LibraryOrderingOption.AUDIBLE_RATING -> "media.metadata.title"
         }
 
       val direction =

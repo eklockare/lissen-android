@@ -9,6 +9,9 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
+import org.grakovne.lissen.common.LibraryOrderingConfiguration
+import org.grakovne.lissen.common.LibraryOrderingDirection
+import org.grakovne.lissen.common.LibraryOrderingOption
 import org.grakovne.lissen.common.LibraryPagingException
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.AudibleRating
@@ -28,6 +31,7 @@ class LibraryPagingSourceErrorTest {
   private val preferences =
     mockk<LibraryPreferences> {
       every { getPreferredLibrary() } returns Library("lib-1", "Library", LibraryType.LIBRARY)
+      every { getLibraryOrdering() } returns LibraryOrderingConfiguration.default
       every { getMinimumRating() } returns 0.0
       every { getMinimumAudibleRating() } returns 0.0
       every { isForceCache() } returns false
@@ -113,6 +117,115 @@ class LibraryPagingSourceErrorTest {
       val result = source.load(refreshParams) as LoadResult.Page
 
       assertEquals(listOf("b1"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
+    }
+
+  @Test
+  fun `rating sort fetches every page and sorts by server rating with unrated last`() =
+    runTest {
+      val low =
+        Book(
+          id = "b1",
+          subtitle = null,
+          series = null,
+          title = "Low",
+          author = null,
+          serverRating = ServerRating(averageRating = 3.2),
+        )
+      val high =
+        Book(
+          id = "b2",
+          subtitle = null,
+          series = null,
+          title = "High",
+          author = null,
+          serverRating = ServerRating(averageRating = 4.8),
+        )
+      val unrated = Book(id = "b3", subtitle = null, series = null, title = "Unrated", author = null)
+
+      every { preferences.getLibraryOrdering() } returns
+        LibraryOrderingConfiguration(LibraryOrderingOption.SERVER_RATING, LibraryOrderingDirection.DESCENDING)
+
+      coEvery { mediaChannel.fetchLibrary("lib-1", 20, 0) } returns
+        OperationResult.Success(
+          PagedItems(items = listOf(LibraryEntry.BookEntry(low), LibraryEntry.BookEntry(high)), currentPage = 0, totalItems = 3),
+        )
+      coEvery { mediaChannel.fetchLibrary("lib-1", 20, 1) } returns
+        OperationResult.Success(
+          PagedItems(items = listOf(LibraryEntry.BookEntry(unrated)), currentPage = 1, totalItems = 3),
+        )
+
+      var totalCount = 0
+      val source = LibraryDefaultPagingSource(preferences, mediaChannel) { totalCount = it }
+
+      val result = source.load(refreshParams) as LoadResult.Page
+
+      assertEquals(listOf("b2", "b1", "b3"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
+      assertEquals(null, result.prevKey)
+      assertEquals(null, result.nextKey)
+      assertEquals(3, totalCount)
+      coVerify(exactly = 2) { mediaChannel.fetchLibrary(any(), any(), any()) }
+    }
+
+  @Test
+  fun `rating sort orders by audible rating ascending with unrated last`() =
+    runTest {
+      val low =
+        Book(
+          id = "b1",
+          subtitle = null,
+          series = null,
+          title = "Low",
+          author = null,
+          audibleRating = AudibleRating(averageRating = 3.4),
+        )
+      val high =
+        Book(
+          id = "b2",
+          subtitle = null,
+          series = null,
+          title = "High",
+          author = null,
+          audibleRating = AudibleRating(averageRating = 4.6),
+        )
+      val unrated = Book(id = "b3", subtitle = null, series = null, title = "Unrated", author = null)
+
+      every { preferences.getLibraryOrdering() } returns
+        LibraryOrderingConfiguration(LibraryOrderingOption.AUDIBLE_RATING, LibraryOrderingDirection.ASCENDING)
+
+      coEvery { mediaChannel.fetchLibrary(any(), any(), any()) } returns
+        OperationResult.Success(
+          PagedItems(
+            items = listOf(LibraryEntry.BookEntry(unrated), LibraryEntry.BookEntry(high), LibraryEntry.BookEntry(low)),
+            currentPage = 0,
+            totalItems = 3,
+          ),
+        )
+
+      val source = LibraryDefaultPagingSource(preferences, mediaChannel) {}
+
+      val result = source.load(refreshParams) as LoadResult.Page
+
+      assertEquals(listOf("b1", "b2", "b3"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
+    }
+
+  @Test
+  fun `server sort keeps the paged behavior`() =
+    runTest {
+      val book = Book(id = "b1", subtitle = null, series = null, title = "Book", author = null)
+      every { preferences.getLibraryOrdering() } returns
+        LibraryOrderingConfiguration(LibraryOrderingOption.CREATED_AT, LibraryOrderingDirection.DESCENDING)
+
+      coEvery { mediaChannel.fetchLibrary(any(), any(), any()) } returns
+        OperationResult.Success(
+          PagedItems(items = listOf(LibraryEntry.BookEntry(book)), currentPage = 0, totalItems = 1),
+        )
+
+      val source = LibraryDefaultPagingSource(preferences, mediaChannel) {}
+
+      val result = source.load(refreshParams) as LoadResult.Page
+
+      assertEquals(listOf("b1"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
+      assertEquals(1, result.nextKey)
     }
 
   @Test

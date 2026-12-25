@@ -626,6 +626,9 @@ class CachedBookRepository
           LibraryOrderingOption.AUTHOR -> "author"
           LibraryOrderingOption.CREATED_AT -> "createdAt"
           LibraryOrderingOption.UPDATED_AT -> "updatedAt"
+          // The offline cache keeps no ratings, so rating sorts fall back to title.
+          LibraryOrderingOption.SERVER_RATING -> "title"
+          LibraryOrderingOption.AUDIBLE_RATING -> "title"
         }
 
       val direction =

@@ -312,6 +312,8 @@ private fun LibraryOrderingOption.icon(): ImageVector =
     LibraryOrderingOption.AUTHOR -> Icons.Outlined.Person
     LibraryOrderingOption.CREATED_AT -> Icons.Outlined.CalendarToday
     LibraryOrderingOption.UPDATED_AT -> Icons.Outlined.Update
+    LibraryOrderingOption.SERVER_RATING -> Icons.Outlined.Star
+    LibraryOrderingOption.AUDIBLE_RATING -> Icons.Outlined.Headphones
   }
 
 private fun LibraryOrderingOption.toLocalizedName(context: Context): String =
@@ -320,6 +322,8 @@ private fun LibraryOrderingOption.toLocalizedName(context: Context): String =
     LibraryOrderingOption.AUTHOR -> context.getString(R.string.settings_screen_library_ordering_author_option)
     LibraryOrderingOption.CREATED_AT -> context.getString(R.string.settings_screen_library_ordering_creation_date_option)
     LibraryOrderingOption.UPDATED_AT -> context.getString(R.string.settings_screen_library_ordering_modification_date_option)
+    LibraryOrderingOption.SERVER_RATING -> context.getString(R.string.settings_screen_library_ordering_server_rating_option)
+    LibraryOrderingOption.AUDIBLE_RATING -> context.getString(R.string.settings_screen_library_ordering_audible_rating_option)
   }
 
 private fun LibraryGrouping.icon(): ImageVector =
