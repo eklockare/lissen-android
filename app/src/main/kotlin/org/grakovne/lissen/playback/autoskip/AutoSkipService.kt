@@ -174,7 +174,7 @@ class AutoSkipService
           owed = index
         }
 
-        playbackTimer.isEpisodeTimerRunning -> {
+        playbackTimer.isChaptersTimerRunning && playbackTimer.isChaptersTimerOnTargetChapter -> {
           Timber.d("Auto-skip outro: chapter=$index, takenBy=timer")
           held = index
         }

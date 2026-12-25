@@ -52,6 +52,7 @@ class SettingsBackupManager
         downloadChaptersCount = download.getDownloadChaptersCount(),
         defaultSleepTimerType = timerDto?.type,
         defaultSleepTimerMinutes = timerDto?.minutes,
+        defaultSleepTimerCount = timerDto?.count,
         sleepTimerSettings = playback.getSleepTimerSettings(),
         smartSleepLearnedState =
           playback
@@ -139,8 +140,11 @@ class SettingsBackupManager
           backup.defaultSleepTimerMinutes
             ?.takeIf { it > 0 }
             ?.coerceAtMost(MAX_SLEEP_TIMER_MINUTES)
-        TimerOptionDto(type = backup.defaultSleepTimerType, minutes = validMinutes)
-          .toTimerOption()
+        TimerOptionDto(
+          type = backup.defaultSleepTimerType,
+          minutes = validMinutes,
+          count = backup.defaultSleepTimerCount,
+        ).toTimerOption()
           ?.let { playback.saveDefaultTimerOption(it) }
       }
 

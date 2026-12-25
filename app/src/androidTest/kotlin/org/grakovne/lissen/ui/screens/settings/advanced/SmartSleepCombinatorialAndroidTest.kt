@@ -26,7 +26,7 @@ import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.grakovne.lissen.domain.AmbientSoundMode
-import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
+import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.SleepTimerSettings
@@ -197,8 +197,8 @@ class SmartSleepCombinatorialAndroidTest {
       composeRule.onNodeWithText("Driving & step guards off").performScrollTo().assertIsDisplayed()
       composeRule.onNodeWithText("Paused · 12 sessions · 42.3 MB / 250 MB local-only").performScrollTo().assertIsDisplayed()
 
-      // 3) CurrentEpisodeTimerOption LIBRARY vs PODCAST + Soft rain
-      defaultTimer.value = CurrentEpisodeTimerOption
+      // 3) ChaptersTimerOption(1) LIBRARY vs PODCAST + Soft rain
+      defaultTimer.value = ChaptersTimerOption(1)
       settings.value =
         settings.value.copy(
           ambientSoundMode = AmbientSoundMode.SOFT_RAIN,
@@ -206,12 +206,12 @@ class SmartSleepCombinatorialAndroidTest {
           ambientSoundVolume = 0.15f,
         )
       composeRule.waitForIdle()
-      composeRule.onNodeWithText("When the chapter ends").performScrollTo().assertIsDisplayed()
+      composeRule.onNodeWithText("At the end of the chapter").performScrollTo().assertIsDisplayed()
       composeRule.onNodeWithText("Soft rain · 10 min · 15%").performScrollTo().assertIsDisplayed()
 
       composeRule.runOnIdle { libraryType = LibraryType.PODCAST }
       composeRule.waitForIdle()
-      composeRule.onNodeWithText("When the episode ends").performScrollTo().assertIsDisplayed()
+      composeRule.onNodeWithText("At the end of the episode").performScrollTo().assertIsDisplayed()
 
       // 4) SmartTimerOption + Activity permission missing drops "Steps on"
       defaultTimer.value = SmartTimerOption
@@ -706,7 +706,7 @@ class SmartSleepCombinatorialAndroidTest {
 
   @Test
   fun playerTimerSheet_libraryVsPodcastPresetsAndSmartSleepPill() {
-    var option by mutableStateOf<TimerOption?>(CurrentEpisodeTimerOption)
+    var option by mutableStateOf<TimerOption?>(ChaptersTimerOption(1))
     var libraryType by mutableStateOf(LibraryType.LIBRARY)
     val selections = mutableListOf<TimerOption?>()
 
@@ -714,6 +714,7 @@ class SmartSleepCombinatorialAndroidTest {
       TimerComposable(
         currentOption = option,
         libraryType = libraryType,
+        maxChapters = 10,
         onOptionSelected = {
           selections += it
           option = it
@@ -723,11 +724,15 @@ class SmartSleepCombinatorialAndroidTest {
     }
 
     composeRule.waitUntilAtLeastOneExists(hasText("Sleep Timer"), WAIT_MS)
-    composeRule.onNodeWithText("When the chapter ends").assertIsDisplayed()
+    composeRule.onNodeWithText("At the end of the chapter").assertIsDisplayed()
 
     composeRule.runOnIdle { libraryType = LibraryType.PODCAST }
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("When the episode ends").assertIsDisplayed()
+    composeRule.onNodeWithText("At the end of the episode").assertIsDisplayed()
+
+    // Switch to the duration half so the numeric presets are the duration presets
+    composeRule.runOnIdle { option = DurationTimerOption(10) }
+    composeRule.waitForIdle()
 
     // Tap all numeric presets + Smart sleep pill
     listOf("10" to 10, "15" to 15, "30" to 30, "60" to 60).forEach { (label, expectedMin) ->

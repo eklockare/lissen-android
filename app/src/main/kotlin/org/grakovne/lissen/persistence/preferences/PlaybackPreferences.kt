@@ -4,13 +4,16 @@ import com.squareup.moshi.Types
 import kotlinx.coroutines.flow.Flow
 import org.grakovne.lissen.common.AudioFocusLossPolicy
 import org.grakovne.lissen.common.moshi
+import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.DetailedItem
+import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.domain.EqualizerSettings
 import org.grakovne.lissen.domain.RewindOnPauseSettings
 import org.grakovne.lissen.domain.SeekTime
 import org.grakovne.lissen.domain.SleepTimerSettings
 import org.grakovne.lissen.domain.SmartSleepLearnedState
 import org.grakovne.lissen.domain.SmartSleepThresholdKey
+import org.grakovne.lissen.domain.SmartTimerOption
 import org.grakovne.lissen.domain.TimerOption
 import timber.log.Timber
 import javax.inject.Inject
@@ -576,4 +579,25 @@ class PlaybackPreferences
           DetailedItem::class.java,
         )
     }
+  }
+
+internal fun TimerOption.toDto() =
+  when (this) {
+    is ChaptersTimerOption -> TimerOptionDto(type = "chapters", count = chapters)
+    is DurationTimerOption -> TimerOptionDto(type = "duration", minutes = duration)
+    SmartTimerOption -> TimerOptionDto(type = "smart")
+  }
+
+internal fun TimerOptionDto.toTimerOption(): TimerOption? =
+  when (type) {
+    "chapters" -> count?.takeIf { it >= 1 }?.let { ChaptersTimerOption(it) }
+
+    // stored before chapter counts existed
+    "episode" -> ChaptersTimerOption(1)
+
+    "duration" -> minutes?.let { DurationTimerOption(it) }
+
+    "smart" -> SmartTimerOption
+
+    else -> null
   }

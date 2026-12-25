@@ -514,6 +514,7 @@ class SmartSleepUxVisualAndroidTest {
       TimerComposable(
         currentOption = SmartTimerOption,
         libraryType = LibraryType.LIBRARY,
+        maxChapters = 10,
         onOptionSelected = onSelect,
         onDismissRequest = {},
       )
@@ -610,6 +611,7 @@ class SmartSleepUxVisualAndroidTest {
         TimerComposable(
           currentOption = SmartTimerOption,
           libraryType = LibraryType.LIBRARY,
+          maxChapters = 10,
           onOptionSelected = {},
           onDismissRequest = {},
         )

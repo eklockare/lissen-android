@@ -20,10 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.grakovne.lissen.R
-import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
-import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.domain.LibraryType
-import org.grakovne.lissen.domain.SmartTimerOption
+import org.grakovne.lissen.ui.components.timerOptionText
+import org.grakovne.lissen.ui.screens.player.composable.MAX_DEFAULT_TIMER_CHAPTERS
 import org.grakovne.lissen.ui.screens.player.composable.TimerComposable
 import org.grakovne.lissen.viewmodel.PlaybackSettingsViewModel
 
@@ -36,32 +35,6 @@ fun DefaultTimerSettingsComposable(
   val defaultTimerOption by viewModel.defaultTimerOption.collectAsState()
 
   val context = LocalContext.current
-
-  val timerDescription =
-    when (val opt = defaultTimerOption) {
-      null -> {
-        stringResource(R.string.timer_option_disabled)
-      }
-
-      CurrentEpisodeTimerOption -> {
-        when (libraryType) {
-          LibraryType.PODCAST -> stringResource(R.string.timer_option_after_current_episode)
-          else -> stringResource(R.string.timer_option_after_current_chapter)
-        }
-      }
-
-      is DurationTimerOption -> {
-        context.resources.getQuantityString(
-          R.plurals.timer_option_after_time,
-          opt.duration,
-          opt.duration,
-        )
-      }
-
-      SmartTimerOption -> {
-        stringResource(R.string.timer_option_smart)
-      }
-    }
 
   Row(
     modifier =
@@ -77,7 +50,7 @@ fun DefaultTimerSettingsComposable(
         modifier = Modifier.padding(bottom = 4.dp),
       )
       Text(
-        text = timerDescription,
+        text = defaultTimerOption.timerOptionText(context, libraryType),
         style = typography.bodyMedium,
         color = colorScheme.onSurfaceVariant,
       )
@@ -88,6 +61,7 @@ fun DefaultTimerSettingsComposable(
     TimerComposable(
       currentOption = defaultTimerOption,
       libraryType = libraryType,
+      maxChapters = MAX_DEFAULT_TIMER_CHAPTERS,
       onOptionSelected = { viewModel.saveDefaultTimerOption(it) },
       onDismissRequest = { timerExpanded = false },
       shouldPromptSmartSleepPermissions = viewModel::shouldPromptSmartSleepPermissionsOnce,
