@@ -147,6 +147,8 @@ interface CachedBookDao {
         }
         ?: cachedBook?.playlists.orEmpty()
 
+    val existingProgress = cachedBook?.progress ?: fetchMediaProgress(book.id)
+
     val mediaProgress =
       book
         .progress
@@ -156,6 +158,7 @@ interface CachedBookDao {
             currentTime = progress.currentTime,
             isFinished = progress.isFinished,
             lastUpdate = progress.lastUpdate,
+            progressId = existingProgress?.progressId,
           )
         }
 
@@ -190,11 +193,29 @@ interface CachedBookDao {
   @RawQuery
   suspend fun countRaw(query: SupportSQLiteQuery): Int
 
+  @Query("SELECT id FROM detailed_books WHERE id IN (:ids)")
+  suspend fun fetchBookIds(ids: List<String>): List<String>
+
+  @Query("SELECT id FROM detailed_books WHERE libraryId = :libraryId")
+  suspend fun fetchBookIdsForLibrary(libraryId: String): List<String>
+
   @Query("SELECT * FROM detailed_books WHERE id IN (:ids)")
   suspend fun fetchBooksByIds(ids: List<String>): List<BookEntity>
 
   @Query("SELECT * FROM detailed_books WHERE seriesId IN (:seriesIds)")
   suspend fun fetchBooksBySeriesIds(seriesIds: List<String>): List<BookEntity>
+
+  @Query(
+    """
+    SELECT * FROM detailed_books
+    WHERE (libraryId IS NULL OR libraryId = :libraryId)
+      AND (seriesId IS NOT NULL OR (seriesJson IS NOT NULL AND seriesJson != '[]'))
+    """,
+  )
+  suspend fun fetchSeriesBooksOfLibrary(libraryId: String): List<BookEntity>
+
+  @Query("SELECT EXISTS(SELECT 1 FROM catalog_books WHERE id = :bookId)")
+  suspend fun isInCatalog(bookId: String): Boolean
 
   @Transaction
   @RawQuery
@@ -205,7 +226,10 @@ interface CachedBookDao {
   @Query(
     """
         SELECT * FROM detailed_books
-        INNER JOIN media_progress ON detailed_books.id = media_progress.bookId WHERE (libraryId IS NULL OR libraryId = :libraryId)
+        INNER JOIN media_progress ON detailed_books.id = media_progress.bookId
+        WHERE (libraryId IS NULL OR libraryId = :libraryId)
+          AND media_progress.isFinished = 0
+          AND media_progress.currentTime > 0
         ORDER BY media_progress.lastUpdate DESC
         LIMIT 10
     """,
@@ -313,6 +337,12 @@ interface CachedBookDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMediaProgress(progress: MediaProgressEntity)
 
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertMediaProgress(progress: List<MediaProgressEntity>)
+
+  @Query("SELECT * FROM media_progress WHERE bookId = :bookId")
+  fun observeMediaProgress(bookId: String): Flow<MediaProgressEntity?>
+
   @Transaction
   @Query("SELECT * FROM media_progress WHERE bookId = :bookId")
   suspend fun fetchMediaProgress(bookId: String): MediaProgressEntity?
@@ -328,14 +358,20 @@ interface CachedBookDao {
   @Query("DELETE FROM media_progress WHERE bookId = :bookId")
   suspend fun deleteMediaProgress(bookId: String)
 
+  @Query("DELETE FROM media_progress WHERE bookId IN (:bookIds)")
+  suspend fun deleteMediaProgress(bookIds: List<String>): Int
+
   @Transaction
   suspend fun dropCache() {
     dropMediaProgress()
     dropDetailedBooks()
   }
 
-  @Query("DELETE FROM media_progress")
+  @Query("DELETE FROM media_progress WHERE bookId NOT IN (SELECT id FROM catalog_books)")
   suspend fun dropMediaProgress()
+
+  @Query("DELETE FROM media_progress")
+  suspend fun deleteAllMediaProgress()
 
   @Query("DELETE FROM detailed_books")
   suspend fun dropDetailedBooks()

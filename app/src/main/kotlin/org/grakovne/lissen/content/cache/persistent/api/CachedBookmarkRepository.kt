@@ -57,4 +57,12 @@ class CachedBookmarkRepository
         syncState = syncState.asInteger(),
         createdAt = createdAt,
       ) > 0
+
+    suspend fun dropPending() {
+      dao.deletePending()
+    }
+
+    suspend fun dropNonDownloaded() {
+      dao.deleteNonDownloaded()
+    }
   }

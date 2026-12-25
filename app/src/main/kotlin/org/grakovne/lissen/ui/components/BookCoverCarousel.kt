@@ -1,7 +1,7 @@
 package org.grakovne.lissen.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,8 +61,11 @@ fun BookCoverCarousel(
   centered: Boolean = false,
   openLabel: String? = null,
   itemTestTag: String? = null,
+  onLongClick: ((CarouselBook) -> Unit)? = null,
+  itemTestTagProvider: ((CarouselBook) -> String)? = null,
 ) {
   val itemWidth = recentBookItemWidth()
+  val reserveProgressRow = books.any { it.progress != null }
 
   Row(
     modifier =
@@ -79,10 +83,12 @@ fun BookCoverCarousel(
       BookCoverCarouselItem(
         book = book,
         width = itemWidth,
+        reserveProgressRow = reserveProgressRow,
         imageLoader = imageLoader,
         openLabel = openLabel,
-        testTag = itemTestTag,
+        testTag = itemTestTagProvider?.invoke(book) ?: itemTestTag,
         onClick = { onClick(book) },
+        onLongClick = onLongClick?.let { handler -> { handler(book) } },
       )
     }
   }
@@ -92,10 +98,12 @@ fun BookCoverCarousel(
 private fun BookCoverCarouselItem(
   book: CarouselBook,
   width: Dp,
+  reserveProgressRow: Boolean,
   imageLoader: ImageLoader,
   openLabel: String?,
   testTag: String?,
   onClick: () -> Unit,
+  onLongClick: (() -> Unit)?,
 ) {
   val context = LocalContext.current
 
@@ -114,10 +122,12 @@ private fun BookCoverCarouselItem(
         .width(width)
         .then(testTag?.let { Modifier.testTag(it) } ?: Modifier)
         .semantics(mergeDescendants = true) {}
-        .clickable(
+        .combinedClickable(
           onClickLabel = openLabel,
           role = Role.Button,
-        ) { onClick() },
+          onClick = onClick,
+          onLongClick = onLongClick,
+        ),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth(),
@@ -142,12 +152,8 @@ private fun BookCoverCarouselItem(
         )
       }
 
-      when (book.progress) {
-        null -> {
-          Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        else -> {
+      when {
+        book.progress != null -> {
           Row(
             modifier =
               Modifier
@@ -182,9 +188,32 @@ private fun BookCoverCarouselItem(
               text = "${(book.progress * 100).toInt()}%",
               fontSize = typography.bodySmall.fontSize,
               fontWeight = FontWeight.Medium,
+              maxLines = 1,
               modifier = Modifier.padding(start = 12.dp),
             )
           }
+        }
+
+        reserveProgressRow -> {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(start = 2.dp, end = 2.dp, top = 2.dp)
+                .clearAndSetSemantics {},
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "",
+              fontSize = typography.bodySmall.fontSize,
+              fontWeight = FontWeight.Medium,
+              maxLines = 1,
+            )
+          }
+        }
+
+        else -> {
+          Spacer(modifier = Modifier.height(8.dp))
         }
       }
     }
@@ -206,7 +235,7 @@ private fun BookCoverCarouselItem(
             typography.bodySmall.copy(
               color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
             ),
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
       }

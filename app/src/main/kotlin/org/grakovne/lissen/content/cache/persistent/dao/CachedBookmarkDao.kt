@@ -50,4 +50,22 @@ interface CachedBookmarkDao {
     syncState: Int,
     createdAt: Long,
   ): Int
+
+  @Query(
+    """
+    DELETE
+    FROM cached_bookmark
+    WHERE syncState IN (2, 3)
+    """,
+  )
+  suspend fun deletePending(): Int
+
+  @Query(
+    """
+    DELETE
+    FROM cached_bookmark
+    WHERE libraryItemId NOT IN (SELECT id FROM detailed_books)
+    """,
+  )
+  suspend fun deleteNonDownloaded(): Int
 }

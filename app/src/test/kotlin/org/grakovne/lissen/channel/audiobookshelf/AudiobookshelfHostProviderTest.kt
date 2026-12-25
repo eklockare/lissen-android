@@ -15,7 +15,9 @@ import org.grakovne.lissen.domain.connection.LocalUrl
 import org.grakovne.lissen.persistence.preferences.ConnectionPreferences
 import org.grakovne.lissen.persistence.preferences.SessionPreferences
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -34,6 +36,7 @@ class AudiobookshelfHostProviderTest {
   fun setUp() {
     every { session.getHost() } returns external
     every { connection.getLocalUrls() } returns listOf(route)
+    every { networkService.isNetworkAvailable() } returns true
     every { networkService.reachesPrivateAddresses() } returns true
     every { networkService.getNetworkGeneration() } returns 1L
     serving(route)
@@ -218,6 +221,75 @@ class AudiobookshelfHostProviderTest {
     every { networkService.getNetworkGeneration() } returns 2L
     serving(null)
 
+    assertEquals(Host.external(external), resolveHost())
+    assertEquals(Host.external(external), provider.provideHost())
+  }
+
+  @Test
+  fun `hasAlternateHost is true only while an internal route is active alongside an external host`() {
+    assertFalse(provider.hasAlternateHost())
+
+    resolveHost()
+    assertTrue(provider.hasAlternateHost())
+
+    provider.invalidateInternalHost()
+    assertFalse(provider.hasAlternateHost())
+
+    serving(null)
+    resolveHost()
+    assertFalse(provider.hasAlternateHost())
+  }
+
+  @Test
+  fun `keeps the last active internal host while offline instead of flipping to external`() {
+    assertEquals(Host.internal(route.route), resolveHost())
+
+    every { networkService.isNetworkAvailable() } returns false
+    every { networkService.reachesPrivateAddresses() } returns false
+    every { networkService.getNetworkGeneration() } returns 2L
+
+    assertEquals(Host.internal(route.route), provider.provideHost())
+    assertEquals(Host.internal(route.route), resolveHost())
+    assertEquals(Host.internal(route.route), reprobeHost())
+
+    // Offline cache misses report NetworkError; they must not discard the cached LAN host key.
+    provider.invalidateInternalHost()
+    assertEquals(Host.internal(route.route), provider.provideHost())
+    assertEquals(Host.internal(route.route), resolveHost())
+    assertProbed(times = 1)
+  }
+
+  @Test
+  fun `switches back to external when network returns without private address reachability`() {
+    assertEquals(Host.internal(route.route), resolveHost())
+
+    every { networkService.isNetworkAvailable() } returns false
+    every { networkService.reachesPrivateAddresses() } returns false
+    every { networkService.getNetworkGeneration() } returns 2L
+    assertEquals(Host.internal(route.route), resolveHost())
+
+    every { networkService.isNetworkAvailable() } returns true
+    every { networkService.reachesPrivateAddresses() } returns false
+    assertEquals(Host.external(external), resolveHost())
+    assertEquals(Host.external(external), provider.provideHost())
+    assertProbed(times = 1)
+  }
+
+  @Test
+  fun `offline falls back to external when no host was resolved or local routes were removed`() {
+    every { networkService.isNetworkAvailable() } returns false
+    every { networkService.reachesPrivateAddresses() } returns false
+
+    assertEquals(Host.external(external), resolveHost())
+    assertEquals(Host.external(external), provider.provideHost())
+    assertProbed(times = 0)
+
+    every { networkService.isNetworkAvailable() } returns true
+    every { networkService.reachesPrivateAddresses() } returns true
+    assertEquals(Host.internal(route.route), resolveHost())
+
+    every { networkService.isNetworkAvailable() } returns false
+    every { connection.getLocalUrls() } returns emptyList()
     assertEquals(Host.external(external), resolveHost())
     assertEquals(Host.external(external), provider.provideHost())
   }
