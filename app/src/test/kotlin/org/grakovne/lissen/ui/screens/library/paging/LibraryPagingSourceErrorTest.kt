@@ -11,11 +11,13 @@ import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.LibraryPagingException
 import org.grakovne.lissen.content.LissenMediaProvider
+import org.grakovne.lissen.domain.AudibleRating
 import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.Library
 import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.PagedItems
+import org.grakovne.lissen.domain.ServerRating
 import org.grakovne.lissen.persistence.preferences.LibraryPreferences
 import org.grakovne.lissen.viewmodel.LibraryViewModel
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -26,6 +28,9 @@ class LibraryPagingSourceErrorTest {
   private val preferences =
     mockk<LibraryPreferences> {
       every { getPreferredLibrary() } returns Library("lib-1", "Library", LibraryType.LIBRARY)
+      every { getMinimumRating() } returns 0.0
+      every { getMinimumAudibleRating() } returns 0.0
+      every { isForceCache() } returns false
     }
 
   private val mediaChannel = mockk<LissenMediaProvider>()
@@ -64,6 +69,50 @@ class LibraryPagingSourceErrorTest {
       assertTrue(result is LoadResult.Page)
       assertEquals(1, (result as LoadResult.Page).data.size)
       assertEquals(1, totalCount)
+    }
+
+  @Test
+  fun `default source applies both rating filters together`() =
+    runTest {
+      val strong =
+        Book(
+          id = "b1",
+          subtitle = null,
+          series = null,
+          title = "Strong",
+          author = null,
+          serverRating = ServerRating(averageRating = 4.5),
+          audibleRating = AudibleRating(averageRating = 4.1),
+        )
+      val weakAudible =
+        Book(
+          id = "b2",
+          subtitle = null,
+          series = null,
+          title = "Weak Audible",
+          author = null,
+          serverRating = ServerRating(averageRating = 4.5),
+          audibleRating = AudibleRating(averageRating = 3.9),
+        )
+      val unrated = Book(id = "b3", subtitle = null, series = null, title = "Unrated", author = null)
+
+      every { preferences.getMinimumRating() } returns 4.0
+      every { preferences.getMinimumAudibleRating() } returns 4.0
+
+      coEvery { mediaChannel.fetchLibrary(any(), any(), any()) } returns
+        OperationResult.Success(
+          PagedItems(
+            items = listOf(LibraryEntry.BookEntry(strong), LibraryEntry.BookEntry(weakAudible), LibraryEntry.BookEntry(unrated)),
+            currentPage = 0,
+            totalItems = 3,
+          ),
+        )
+
+      val source = LibraryDefaultPagingSource(preferences, mediaChannel) {}
+
+      val result = source.load(refreshParams) as LoadResult.Page
+
+      assertEquals(listOf("b1"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
     }
 
   @Test
