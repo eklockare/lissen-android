@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +58,11 @@ fun BookComposable(
     coverItemId = book.id,
     title = book.title,
     gridTitle = sequence?.let { "$it. ${book.title}" } ?: book.title,
-    gridSubtitle = book.author.takeIf { grouping != LibraryGrouping.AUTHOR },
+    gridSubtitle =
+      listOfNotNull(
+        book.author.takeIf { grouping != LibraryGrouping.AUTHOR },
+        book.ratingLabel(),
+      ).joinToString(" · "),
     viewSettings = viewSettings,
     testTag = "bookItem_${book.id}",
     imageLoader = imageLoader,
@@ -184,4 +191,28 @@ fun BookMetadataComposable(
       overflow = TextOverflow.Ellipsis,
     )
   }
+
+  book.serverRating?.averageRating?.let { rating ->
+    Spacer(modifier = Modifier.height(2.dp))
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Icon(
+        imageVector = Icons.Outlined.Star,
+        contentDescription = null,
+        modifier = Modifier.size(14.dp),
+        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+      )
+      Spacer(Modifier.width(3.dp))
+      Text(
+        text = "%.1f".format(rating),
+        style =
+          MaterialTheme.typography.bodySmall.copy(
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+          ),
+        maxLines = 1,
+      )
+    }
+  }
 }
+
+private fun Book.ratingLabel(): String? = serverRating?.averageRating?.let { "★ %.1f".format(it) }

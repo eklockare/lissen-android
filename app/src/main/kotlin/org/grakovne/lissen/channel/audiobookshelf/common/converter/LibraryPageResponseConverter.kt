@@ -67,6 +67,7 @@ class LibraryPageResponseConverter
         series = media.metadata.seriesName,
         subtitle = media.metadata.subtitle,
         author = media.metadata.authorName,
+        serverRating = serverRating,
       )
     }
   }

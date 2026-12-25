@@ -72,6 +72,9 @@
         <item quantity="other">%d books</item>
     </plurals>
     <string name="library_quick_settings_sort_title">Sort by</string>
+    <string name="library_quick_settings_rating_title">Minimum rating</string>
+    <string name="library_quick_settings_rating_any">Any</string>
+    <string name="library_quick_settings_rating_option">%1$.1f★+</string>
     <string name="the_library_is_empty">The library is empty</string>
     <string name="no_playlists_yet">No playlists yet</string>
     <string name="the_offline_library_is_empty">No saved books yet</string>

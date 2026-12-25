@@ -742,6 +742,12 @@ fun LibraryScreen(
         refreshContent(showPullRefreshing = false)
         coroutineScope.launch { libraryListState.scrollToItem(0) }
       },
+      onMinimumRatingSelected = { rating ->
+        settingsViewModel.preferMinimumRating(rating)
+        resetGroupExpansion()
+        refreshContent(showPullRefreshing = false)
+        coroutineScope.launch { libraryListState.scrollToItem(0) }
+      },
       onViewSettingsChanged = { settings ->
         if (settings != viewSettings) collapseGroups(animate = false)
         settingsViewModel.preferLibraryViewSettings(settings)

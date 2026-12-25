@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SortByAlpha
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.TheaterComedy
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -71,6 +72,7 @@ fun QuickSettingsComposable(
   onDismissRequest: () -> Unit,
   onForceLocalToggled: () -> Unit,
   onHideCompletedToggled: () -> Unit,
+  onMinimumRatingSelected: (Double) -> Unit,
   onViewSettingsChanged: (LibraryViewSettings) -> Unit,
   onGroupingSelected: (LibraryGrouping) -> Unit,
   onSortingChanged: () -> Unit,
@@ -80,6 +82,7 @@ fun QuickSettingsComposable(
 ) {
   val forceCache by cachingModelView.forceCache.collectAsState(false)
   val hideCompleted by librarySettingsViewModel.hideCompleted.collectAsState(false)
+  val minimumRating by librarySettingsViewModel.minimumRating.collectAsState(0.0)
   val viewSettings by librarySettingsViewModel.libraryViewSettings.collectAsState()
   val grouping by librarySettingsViewModel.libraryGrouping.collectAsState(LibraryGrouping.NONE)
   val ordering by librarySettingsViewModel.preferredLibraryOrdering.collectAsState()
@@ -90,6 +93,7 @@ fun QuickSettingsComposable(
   var viewTypeExpanded by remember { mutableStateOf(false) }
   var groupingExpanded by remember { mutableStateOf(false) }
   var sortExpanded by remember { mutableStateOf(false) }
+  var ratingExpanded by remember { mutableStateOf(false) }
 
   LissenModalBottomSheet(
     containerColor = colorScheme.surface,
@@ -119,6 +123,32 @@ fun QuickSettingsComposable(
         enabled = hideCompletedSupported,
         onClick = onHideCompletedToggled,
       )
+
+      // Server ratings do not reach the offline cache, so the filter has nothing to work with there.
+      val ratingFilterSupported = isLibrary && !forceCache
+
+      SettingsPickerRow(
+        label = stringResource(R.string.library_quick_settings_rating_title),
+        icon = Icons.Outlined.Star,
+        value = ratingOptionName(minimumRating, context),
+        expanded = ratingExpanded && ratingFilterSupported,
+        enabled = ratingFilterSupported,
+        onClick = { ratingExpanded = !ratingExpanded },
+      )
+
+      AnimatedVisibility(visible = ratingExpanded && ratingFilterSupported) {
+        Column {
+          RATING_FILTER_OPTIONS.forEach { option ->
+            SettingsOptionRow(
+              title = ratingOptionName(option, context),
+              icon = Icons.Outlined.Star,
+              selected = minimumRating == option,
+              trailing = Icons.Outlined.Check,
+              onClick = { onMinimumRatingSelected(option) },
+            )
+          }
+        }
+      }
 
       Spacer(modifier = Modifier.height(8.dp))
 
@@ -225,6 +255,17 @@ fun QuickSettingsComposable(
 
 private val NAME_SORTED_GROUPINGS =
   setOf(LibraryGrouping.AUTHOR, LibraryGrouping.GENRE, LibraryGrouping.NARRATOR, LibraryGrouping.PLAYLIST)
+
+private val RATING_FILTER_OPTIONS = listOf(0.0, 3.0, 3.5, 4.0, 4.5)
+
+private fun ratingOptionName(
+  value: Double,
+  context: Context,
+): String =
+  when (value) {
+    0.0 -> context.getString(R.string.library_quick_settings_rating_any)
+    else -> context.getString(R.string.library_quick_settings_rating_option, value)
+  }
 
 private fun LibraryViewType.icon(): ImageVector =
   when (this) {

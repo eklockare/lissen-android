@@ -44,6 +44,9 @@ class LibrarySettingsViewModel
 
     val hideCompleted = library.hideCompletedFlow
 
+    val minimumRating: StateFlow<Double> =
+      library.minimumRatingFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getMinimumRating())
+
     val libraryViewSettings: StateFlow<LibraryViewSettings> =
       library.libraryViewSettingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getLibraryViewSettings())
 
@@ -90,6 +93,11 @@ class LibrarySettingsViewModel
     fun toggleHideCompleted() {
       Timber.d("User action: toggleHideCompleted (current=${library.getHideCompleted()})")
       library.saveHideCompleted(library.getHideCompleted().not())
+    }
+
+    fun preferMinimumRating(value: Double) {
+      Timber.d("User action: preferMinimumRating $value")
+      library.saveMinimumRating(value)
     }
 
     fun preferLibraryViewSettings(settings: LibraryViewSettings) {

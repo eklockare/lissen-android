@@ -43,7 +43,8 @@ class LibraryDefaultPagingSource(
           onTotalCountChanged.invoke(result.totalItems)
 
           LoadResult.Page(
-            data = result.items,
+            // Local-only rating filter: the offline cache keeps no ratings, so it would hide everything.
+            data = filterByRating(result.items),
             prevKey = prevKey,
             nextKey = nextPage,
           )
@@ -52,5 +53,17 @@ class LibraryDefaultPagingSource(
           LoadResult.Error(LibraryPagingException(it.code, it.message))
         },
       )
+  }
+
+  // Group headers (series, authors, ...) carry no single rating and stay visible.
+  private fun filterByRating(entries: List<LibraryEntry>): List<LibraryEntry> {
+    val minimumRating = preferences.getMinimumRating()
+    if (minimumRating <= 0.0 || preferences.isForceCache()) {
+      return entries
+    }
+
+    return entries.filter { entry ->
+      entry !is LibraryEntry.BookEntry || (entry.book.serverRating?.averageRating ?: 0.0) >= minimumRating
+    }
   }
 }

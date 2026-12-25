@@ -22,6 +22,8 @@ class LibraryPreferences
       store.asFlow(KEY_PREFERRED_LIBRARY_TYPE, ::getPreferredLibraryType)
     val hideCompletedFlow: Flow<Boolean> = store.asFlow(KEY_HIDE_COMPLETED, ::getHideCompleted)
 
+    val minimumRatingFlow: Flow<Double> = store.asFlow(KEY_MINIMUM_RATING, ::getMinimumRating)
+
     val libraryViewSettingsFlow: Flow<LibraryViewSettings> = store.asFlow(KEY_LIBRARY_VIEW_SETTINGS, ::getLibraryViewSettings)
 
     val libraryGroupingFlow: Flow<LibraryGrouping> =
@@ -86,6 +88,10 @@ class LibraryPreferences
 
     fun saveHideCompleted(value: Boolean) = store.putBoolean(KEY_HIDE_COMPLETED, value)
 
+    fun getMinimumRating(): Double = store.getFloat(KEY_MINIMUM_RATING, 0f).toDouble()
+
+    fun saveMinimumRating(value: Double) = store.putFloat(KEY_MINIMUM_RATING, value.toFloat())
+
     fun getLibraryViewSettings(): LibraryViewSettings {
       val json = store.getString(KEY_LIBRARY_VIEW_SETTINGS) ?: return LibraryViewSettings()
       return runCatching { libraryViewSettingsAdapter.fromJson(json) }.getOrNull() ?: LibraryViewSettings()
@@ -145,6 +151,7 @@ class LibraryPreferences
       private const val KEY_PREFERRED_LIBRARY_TYPE = "preferred_library_type"
       private const val KEY_PREFERRED_LIBRARY_ORDERING = "preferred_library_ordering"
       private const val KEY_HIDE_COMPLETED = "hide_completed"
+      private const val KEY_MINIMUM_RATING = "minimum_rating"
       private const val KEY_LIBRARY_VIEW_SETTINGS = "library_view_settings"
       private const val KEY_LEGACY_LIBRARY_GROUPING = "library_grouping"
       private const val KEY_LIBRARY_GROUPINGS = "library_groupings"
