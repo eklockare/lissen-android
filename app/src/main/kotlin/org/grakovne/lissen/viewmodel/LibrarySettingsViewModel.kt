@@ -47,6 +47,9 @@ class LibrarySettingsViewModel
     val minimumRating: StateFlow<Double> =
       library.minimumRatingFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getMinimumRating())
 
+    val minimumAudibleRating: StateFlow<Double> =
+      library.minimumAudibleRatingFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getMinimumAudibleRating())
+
     val libraryViewSettings: StateFlow<LibraryViewSettings> =
       library.libraryViewSettingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getLibraryViewSettings())
 
@@ -98,6 +101,11 @@ class LibrarySettingsViewModel
     fun preferMinimumRating(value: Double) {
       Timber.d("User action: preferMinimumRating $value")
       library.saveMinimumRating(value)
+    }
+
+    fun preferMinimumAudibleRating(value: Double) {
+      Timber.d("User action: preferMinimumAudibleRating $value")
+      library.saveMinimumAudibleRating(value)
     }
 
     fun preferLibraryViewSettings(settings: LibraryViewSettings) {

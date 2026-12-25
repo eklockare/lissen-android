@@ -2,6 +2,7 @@ package org.grakovne.lissen.channel.audiobookshelf.library.model
 
 import androidx.annotation.Keep
 import com.squareup.moshi.JsonClass
+import org.grakovne.lissen.domain.AudibleRating
 import org.grakovne.lissen.domain.ServerRating
 
 @Keep
@@ -19,6 +20,7 @@ data class LibraryItem(
   val media: Media,
   val collapsedSeries: CollapsedSeries? = null,
   val serverRating: ServerRating? = null,
+  val audibleRating: AudibleRating? = null,
 )
 
 @Keep

@@ -24,6 +24,8 @@ class LibraryPreferences
 
     val minimumRatingFlow: Flow<Double> = store.asFlow(KEY_MINIMUM_RATING, ::getMinimumRating)
 
+    val minimumAudibleRatingFlow: Flow<Double> = store.asFlow(KEY_MINIMUM_AUDIBLE_RATING, ::getMinimumAudibleRating)
+
     val libraryViewSettingsFlow: Flow<LibraryViewSettings> = store.asFlow(KEY_LIBRARY_VIEW_SETTINGS, ::getLibraryViewSettings)
 
     val libraryGroupingFlow: Flow<LibraryGrouping> =
@@ -92,6 +94,10 @@ class LibraryPreferences
 
     fun saveMinimumRating(value: Double) = store.putFloat(KEY_MINIMUM_RATING, value.toFloat())
 
+    fun getMinimumAudibleRating(): Double = store.getFloat(KEY_MINIMUM_AUDIBLE_RATING, 0f).toDouble()
+
+    fun saveMinimumAudibleRating(value: Double) = store.putFloat(KEY_MINIMUM_AUDIBLE_RATING, value.toFloat())
+
     fun getLibraryViewSettings(): LibraryViewSettings {
       val json = store.getString(KEY_LIBRARY_VIEW_SETTINGS) ?: return LibraryViewSettings()
       return runCatching { libraryViewSettingsAdapter.fromJson(json) }.getOrNull() ?: LibraryViewSettings()
@@ -152,6 +158,7 @@ class LibraryPreferences
       private const val KEY_PREFERRED_LIBRARY_ORDERING = "preferred_library_ordering"
       private const val KEY_HIDE_COMPLETED = "hide_completed"
       private const val KEY_MINIMUM_RATING = "minimum_rating"
+      private const val KEY_MINIMUM_AUDIBLE_RATING = "minimum_audible_rating"
       private const val KEY_LIBRARY_VIEW_SETTINGS = "library_view_settings"
       private const val KEY_LEGACY_LIBRARY_GROUPING = "library_grouping"
       private const val KEY_LIBRARY_GROUPINGS = "library_groupings"

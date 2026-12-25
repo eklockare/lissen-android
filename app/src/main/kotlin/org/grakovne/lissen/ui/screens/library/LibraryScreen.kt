@@ -748,6 +748,12 @@ fun LibraryScreen(
         refreshContent(showPullRefreshing = false)
         coroutineScope.launch { libraryListState.scrollToItem(0) }
       },
+      onMinimumAudibleRatingSelected = { rating ->
+        settingsViewModel.preferMinimumAudibleRating(rating)
+        resetGroupExpansion()
+        refreshContent(showPullRefreshing = false)
+        coroutineScope.launch { libraryListState.scrollToItem(0) }
+      },
       onViewSettingsChanged = { settings ->
         if (settings != viewSettings) collapseGroups(animate = false)
         settingsViewModel.preferLibraryViewSettings(settings)

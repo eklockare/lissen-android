@@ -57,13 +57,20 @@ class LibraryDefaultPagingSource(
 
   // Group headers (series, authors, ...) carry no single rating and stay visible.
   private fun filterByRating(entries: List<LibraryEntry>): List<LibraryEntry> {
-    val minimumRating = preferences.getMinimumRating()
-    if (minimumRating <= 0.0 || preferences.isForceCache()) {
+    val minimumServerRating = preferences.getMinimumRating()
+    val minimumAudibleRating = preferences.getMinimumAudibleRating()
+
+    // Both filters apply (AND); either being off means that side passes everything.
+    if ((minimumServerRating <= 0.0 && minimumAudibleRating <= 0.0) || preferences.isForceCache()) {
       return entries
     }
 
     return entries.filter { entry ->
-      entry !is LibraryEntry.BookEntry || (entry.book.serverRating?.averageRating ?: 0.0) >= minimumRating
+      entry !is LibraryEntry.BookEntry ||
+        (
+          (minimumServerRating <= 0.0 || (entry.book.serverRating?.averageRating ?: 0.0) >= minimumServerRating) &&
+            (minimumAudibleRating <= 0.0 || (entry.book.audibleRating?.averageRating ?: 0.0) >= minimumAudibleRating)
+        )
     }
   }
 }

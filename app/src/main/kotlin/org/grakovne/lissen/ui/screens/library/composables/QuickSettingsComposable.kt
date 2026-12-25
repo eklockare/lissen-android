@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SortByAlpha
@@ -73,6 +74,7 @@ fun QuickSettingsComposable(
   onForceLocalToggled: () -> Unit,
   onHideCompletedToggled: () -> Unit,
   onMinimumRatingSelected: (Double) -> Unit,
+  onMinimumAudibleRatingSelected: (Double) -> Unit,
   onViewSettingsChanged: (LibraryViewSettings) -> Unit,
   onGroupingSelected: (LibraryGrouping) -> Unit,
   onSortingChanged: () -> Unit,
@@ -83,6 +85,7 @@ fun QuickSettingsComposable(
   val forceCache by cachingModelView.forceCache.collectAsState(false)
   val hideCompleted by librarySettingsViewModel.hideCompleted.collectAsState(false)
   val minimumRating by librarySettingsViewModel.minimumRating.collectAsState(0.0)
+  val minimumAudibleRating by librarySettingsViewModel.minimumAudibleRating.collectAsState(0.0)
   val viewSettings by librarySettingsViewModel.libraryViewSettings.collectAsState()
   val grouping by librarySettingsViewModel.libraryGrouping.collectAsState(LibraryGrouping.NONE)
   val ordering by librarySettingsViewModel.preferredLibraryOrdering.collectAsState()
@@ -94,6 +97,7 @@ fun QuickSettingsComposable(
   var groupingExpanded by remember { mutableStateOf(false) }
   var sortExpanded by remember { mutableStateOf(false) }
   var ratingExpanded by remember { mutableStateOf(false) }
+  var audibleRatingExpanded by remember { mutableStateOf(false) }
 
   LissenModalBottomSheet(
     containerColor = colorScheme.surface,
@@ -145,6 +149,29 @@ fun QuickSettingsComposable(
               selected = minimumRating == option,
               trailing = Icons.Outlined.Check,
               onClick = { onMinimumRatingSelected(option) },
+            )
+          }
+        }
+      }
+
+      SettingsPickerRow(
+        label = stringResource(R.string.library_quick_settings_audible_rating_title),
+        icon = Icons.Outlined.Headphones,
+        value = ratingOptionName(minimumAudibleRating, context),
+        expanded = audibleRatingExpanded && ratingFilterSupported,
+        enabled = ratingFilterSupported,
+        onClick = { audibleRatingExpanded = !audibleRatingExpanded },
+      )
+
+      AnimatedVisibility(visible = audibleRatingExpanded && ratingFilterSupported) {
+        Column {
+          RATING_FILTER_OPTIONS.forEach { option ->
+            SettingsOptionRow(
+              title = ratingOptionName(option, context),
+              icon = Icons.Outlined.Headphones,
+              selected = minimumAudibleRating == option,
+              trailing = Icons.Outlined.Check,
+              onClick = { onMinimumAudibleRatingSelected(option) },
             )
           }
         }

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,7 +61,8 @@ fun BookComposable(
     gridSubtitle =
       listOfNotNull(
         book.author.takeIf { grouping != LibraryGrouping.AUTHOR },
-        book.ratingLabel(),
+        book.serverRating?.averageRating?.let { "★ %.1f".format(it) },
+        book.audibleRating?.averageRating?.let { "A %.1f".format(it) },
       ).joinToString(" · "),
     viewSettings = viewSettings,
     testTag = "bookItem_${book.id}",
@@ -192,27 +193,46 @@ fun BookMetadataComposable(
     )
   }
 
-  book.serverRating?.averageRating?.let { rating ->
+  val serverRating = book.serverRating?.averageRating
+  val audibleRating = book.audibleRating?.averageRating
+
+  if (serverRating != null || audibleRating != null) {
     Spacer(modifier = Modifier.height(2.dp))
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(
-        imageVector = Icons.Outlined.Star,
-        contentDescription = null,
-        modifier = Modifier.size(14.dp),
-        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-      )
-      Spacer(Modifier.width(3.dp))
-      Text(
-        text = "%.1f".format(rating),
-        style =
-          MaterialTheme.typography.bodySmall.copy(
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-          ),
-        maxLines = 1,
-      )
+      // Filled star marks the server (Hardcover) rating; "A" marks the Audible rating.
+      if (serverRating != null) {
+        Icon(
+          imageVector = Icons.Filled.Star,
+          contentDescription = null,
+          modifier = Modifier.size(14.dp),
+          tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+          text = "%.1f".format(serverRating),
+          style =
+            MaterialTheme.typography.bodySmall.copy(
+              color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            ),
+          maxLines = 1,
+        )
+      }
+
+      if (serverRating != null && audibleRating != null) {
+        Spacer(Modifier.width(10.dp))
+      }
+
+      if (audibleRating != null) {
+        Text(
+          text = "A %.1f".format(audibleRating),
+          style =
+            MaterialTheme.typography.bodySmall.copy(
+              color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            ),
+          maxLines = 1,
+        )
+      }
     }
   }
 }
-
-private fun Book.ratingLabel(): String? = serverRating?.averageRating?.let { "★ %.1f".format(it) }

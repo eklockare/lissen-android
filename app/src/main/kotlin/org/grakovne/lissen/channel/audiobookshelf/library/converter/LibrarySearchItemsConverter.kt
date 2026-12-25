@@ -21,6 +21,7 @@ class LibrarySearchItemsConverter
             subtitle = it.media.metadata.subtitle,
             author = it.media.metadata.authorName,
             serverRating = it.serverRating,
+            audibleRating = it.audibleRating,
           )
         }
   }

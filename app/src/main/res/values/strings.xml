@@ -73,6 +73,7 @@
     </plurals>
     <string name="library_quick_settings_sort_title">Sort by</string>
     <string name="library_quick_settings_rating_title">Minimum rating</string>
+    <string name="library_quick_settings_audible_rating_title">Minimum Audible rating</string>
     <string name="library_quick_settings_rating_any">Any</string>
     <string name="library_quick_settings_rating_option">%1$.1f★+</string>
     <string name="the_library_is_empty">The library is empty</string>
