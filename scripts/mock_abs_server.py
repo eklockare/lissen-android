@@ -919,11 +919,9 @@ def run_selftest() -> None:
         assert num_chapters == {"book-1": 3, "book-2": 2, "book-3": 6, "book-4": 3}
         st, raw, _ = req("GET", "/api/items/book-1")
         detail = json.loads(raw)
-        assert (
-            st == 200
-            and len(detail["media"]["chapters"]) == 3
-            and detail["media"]["chapters"][2]["end"] == 300.0
-        )
+        assert st == 200 and [
+            (c["start"], c["end"]) for c in detail["media"]["chapters"]
+        ] == [(0.0, 150.0), (150.0, 225.0), (225.0, 300.0)]
         st, raw, _ = req("GET", "/api/items/book-2")
         book2_detail = json.loads(raw)
         assert (

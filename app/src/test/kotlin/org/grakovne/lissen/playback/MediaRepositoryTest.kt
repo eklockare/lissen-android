@@ -893,6 +893,60 @@ class MediaRepositoryTest {
         assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
         assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
       }
+
+    @Test
+    fun `applying a new timer clears pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        repository.setChapter(0)
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+      }
+
+    @Test
+    fun `natural chapter transition does not consume pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // same-position chapter pick queues retargetChaptersTimer; an auto-transition arriving first must not consume it
+        repository.setChapter(0)
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = true)
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        assertEquals(PlaybackCommand.SetTimer(150.0, ChaptersTimerOption(3)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(3), repository.timerOption.value)
+      }
+
+    @Test
+    fun `registering same book with unchanged chapter order keeps chapter timer target`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // advance to c1 and re-register same book with changed metadata only
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        val updated = fourChapterBook(at = 30.0).copy(title = "Updated title")
+        repository.registerPlayingBook(updated)
+
+        assertEquals(null, withTimeoutOrNull(100L) { eventBus.commands.first() })
+        assertEquals(ChaptersTimerOption(3), repository.timerOption.value)
+      }
   }
 
   @Nested

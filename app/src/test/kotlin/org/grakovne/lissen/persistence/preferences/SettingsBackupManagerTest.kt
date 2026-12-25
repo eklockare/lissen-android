@@ -598,6 +598,29 @@ class SettingsBackupManagerTest {
     }
 
     @Test
+    fun `round-trips default sleep timer chapters fields through raw Moshi JSON`() {
+      val adapter = moshi.adapter(SettingsBackup::class.java)
+      val rawJson = """{"defaultSleepTimerType":"chapters","defaultSleepTimerCount":4}"""
+      val decoded = requireNotNull(adapter.fromJson(rawJson))
+
+      assertEquals("chapters", decoded.defaultSleepTimerType)
+      assertEquals(4, decoded.defaultSleepTimerCount)
+
+      preferences.importSettings(decoded)
+      verify {
+        editor.putString(
+          "default_sleep_timer",
+          """{"type":"chapters","count":4}""",
+        )
+      }
+
+      every { sharedPreferences.getString("default_sleep_timer", null) } returns """{"type":"chapters","count":4}"""
+      val reEncoded = adapter.toJson(preferences.exportSettings())
+      assertTrue(reEncoded.contains(""""defaultSleepTimerType":"chapters""""))
+      assertTrue(reEncoded.contains(""""defaultSleepTimerCount":4"""))
+    }
+
+    @Test
     fun `saves default sleep timer duration option with minutes`() {
       preferences.importSettings(SettingsBackup(defaultSleepTimerType = "duration", defaultSleepTimerMinutes = 20))
 

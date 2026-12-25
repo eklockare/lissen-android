@@ -73,8 +73,8 @@ class MediaRepository
     private val _timerOption = MutableStateFlow<TimerOption?>(null)
     val timerOption: StateFlow<TimerOption?> = _timerOption.asStateFlow()
 
-    // the chapter a chapters timer must reach, by id so reordering the book does not move it;
-    // re-arms keep it, only a fresh choice or an explicit chapter pick moves it
+    // the chapter a chapters timer must reach, by id; re-arms keep it, while a fresh choice,
+    // an explicit chapter pick, or a book reorder moves it
     private var timerTargetChapterId: String? = null
     private var retargetChaptersTimer = false
 
@@ -189,10 +189,15 @@ class MediaRepository
           updateProgressWhenReady()
 
           when (byPlayback) {
-            true -> shrinkChaptersOption(totalPosition.value)
-            false -> adjustTimer(totalPosition.value, retarget = retargetChaptersTimer)
+            true -> {
+              if (!retargetChaptersTimer) shrinkChaptersOption(totalPosition.value)
+            }
+
+            false -> {
+              adjustTimer(totalPosition.value, retarget = retargetChaptersTimer)
+              retargetChaptersTimer = false
+            }
           }
-          retargetChaptersTimer = false
         }
 
         override fun onEnded() {
@@ -407,6 +412,7 @@ class MediaRepository
           }
         }
 
+      retargetChaptersTimer = false
       _timerOption.value = applied
 
       if (previous == SmartTimerOption && applied != SmartTimerOption) {
@@ -690,9 +696,9 @@ class MediaRepository
     }
 
     private fun clearActiveTimer() {
-      val active = _timerOption.value ?: return
       timerTargetChapterId = null
       retargetChaptersTimer = false
+      val active = _timerOption.value ?: return
       _timerOption.value = null
       _timerRemaining.value = null
       if (active == SmartTimerOption) {
@@ -730,7 +736,10 @@ class MediaRepository
         _isPlaybackReady.value = true
         playingBookmarks.refreshFromServerAsync()
         // a re-registration of the same book in a new order invalidates the timer's target
-        if (current?.id == book.id && _timerOption.value is ChaptersTimerOption) {
+        if (current?.id == book.id &&
+          _timerOption.value is ChaptersTimerOption &&
+          current.chapters.map { it.id } != book.chapters.map { it.id }
+        ) {
           adjustTimer(totalPosition.value, retarget = true)
         }
         reconcileDefaultTimer()
@@ -871,7 +880,7 @@ class MediaRepository
       }
 
       // set only once the seek is accepted, so a refused seek cannot poison the next one
-      if (retarget) retargetChaptersTimer = true
+      if (retarget && _timerOption.value is ChaptersTimerOption) retargetChaptersTimer = true
       mainThread.run {
         if (step) steps.expect(target.chapterIndex, target.chapterPositionMs)
         player.seekTo(target.chapterIndex, target.chapterPositionMs)
@@ -1012,6 +1021,7 @@ class MediaRepository
       when (val option = _timerOption.value) {
         is ChaptersTimerOption -> {
           val book = playingBook.value ?: return
+          if (book.chapters.isEmpty()) return
 
           val remaining =
             if (retarget) {
@@ -1039,8 +1049,9 @@ class MediaRepository
     }
 
     private fun remainingToTarget(position: Double): Int? {
+      val targetId = timerTargetChapterId ?: return null
       val book = playingBook.value ?: return null
-      val targetIndex = book.chapters.indexOfFirst { it.id == timerTargetChapterId }.takeIf { it >= 0 } ?: return null
+      val targetIndex = book.chapters.indexOfFirst { it.id == targetId }.takeIf { it >= 0 } ?: return null
 
       return (targetIndex - calculateChapterIndex(book, position) + 1).coerceAtLeast(1)
     }
@@ -1057,12 +1068,12 @@ class MediaRepository
       book: DetailedItem,
       position: Double,
       chapters: Int,
-    ): String =
+    ): String? =
       book
         .chapters
         .getOrNull((calculateChapterIndex(book, position) + chapters - 1).coerceAtMost(book.chapters.lastIndex))
         ?.id
-        .orEmpty()
+        ?.takeIf { it.isNotEmpty() }
 
     private fun scheduleChaptersTimer(
       book: DetailedItem,

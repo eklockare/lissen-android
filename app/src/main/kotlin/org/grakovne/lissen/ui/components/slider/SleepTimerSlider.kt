@@ -41,6 +41,8 @@ fun SleepTimerSlider(
   // CommonSlider keeps the first onUpdate lambda it was created with, so the value it
   // re-emits on entry must be compared against the latest one, not the captured one
   val currentInternalValue by rememberUpdatedState(internalValue)
+  val currentMaxChapters by rememberUpdatedState(maxChapters)
+  val currentFloatRange by rememberUpdatedState(floatRange)
   val currentOption by rememberUpdatedState(option)
   val latestOnUpdate by rememberUpdatedState(onUpdate)
 
@@ -64,11 +66,11 @@ fun SleepTimerSlider(
     modifier = modifier.testTag("sleepTimerSlider"),
     labeledIndexes = SleepTimerSliderMapping.labeledIndexes(maxChapters, chapterSelected, atZero = currentIndex == 0),
     onUpdate = { value ->
-      sliderValue = value.coerceIn(floatRange)
+      sliderValue = value.coerceIn(currentFloatRange)
       // CommonSlider re-emits its current value on entry; forwarding it would re-arm the
       // timer from the current chapter (and clamp a stored count past maxChapters)
       if (sliderValue.roundToInt() != currentInternalValue) {
-        val mapped = SleepTimerSliderMapping.toTimerOption(sliderValue, maxChapters)
+        val mapped = SleepTimerSliderMapping.toTimerOption(sliderValue, currentMaxChapters)
         if (!(currentOption == SmartTimerOption && mapped == null)) {
           latestOnUpdate(mapped)
         }
