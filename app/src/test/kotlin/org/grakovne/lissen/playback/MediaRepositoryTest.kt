@@ -21,10 +21,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.content.LissenMediaProvider
-import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
+import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.domain.SeekTime
@@ -35,6 +36,7 @@ import org.grakovne.lissen.domain.TimerActivationSource
 import org.grakovne.lissen.domain.TimerOption
 import org.grakovne.lissen.persistence.preferences.PlaybackPreferences
 import org.grakovne.lissen.playback.PlaybackFixtures.bookmark
+import org.grakovne.lissen.playback.PlaybackFixtures.chapter
 import org.grakovne.lissen.playback.PlaybackFixtures.descending
 import org.grakovne.lissen.playback.PlaybackFixtures.podcast
 import org.grakovne.lissen.playback.PlaybackFixtures.progress
@@ -202,6 +204,18 @@ class MediaRepositoryTest {
     mediaItemIndex: Int,
     positionMs: Long,
   ) = Player.PositionInfo(null, mediaItemIndex, null, null, mediaItemIndex, positionMs, positionMs, -1, -1)
+
+  private fun fourChapterBook(at: Double?) =
+    podcast(
+      progress = at?.let { progress(it) },
+      chapters =
+        listOf(
+          chapter(id = "c0", index = 0, duration = 30.0, publishedAt = 1L),
+          chapter(id = "c1", index = 1, duration = 40.0, publishedAt = 2L),
+          chapter(id = "c2", index = 2, duration = 50.0, publishedAt = 3L),
+          chapter(id = "c3", index = 3, duration = 60.0, publishedAt = 4L),
+        ),
+    )
 
   private fun playing(
     book: DetailedItem,
@@ -605,12 +619,12 @@ class MediaRepositoryTest {
     fun `an episode timer follows the seek`() =
       runTest {
         playing(podcast(progress = progress(35.0)))
-        repository.updateTimer(CurrentEpisodeTimerOption)
-        assertEquals(PlaybackCommand.SetTimer(35.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        repository.updateTimer(ChaptersTimerOption(1))
+        assertEquals(PlaybackCommand.SetTimer(35.0, ChaptersTimerOption(1)), eventBus.commands.first())
 
         repository.setTotalPosition(60.0)
 
-        assertEquals(PlaybackCommand.SetTimer(10.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        assertEquals(PlaybackCommand.SetTimer(10.0, ChaptersTimerOption(1)), eventBus.commands.first())
       }
 
     @Test
@@ -619,9 +633,9 @@ class MediaRepositoryTest {
         every { autoSkipPreferences.get("podcast") } returns AutoSkipConfiguration(introSeconds = 0, outroSeconds = 10)
         playing(podcast(progress = progress(35.0)))
 
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
 
-        assertEquals(PlaybackCommand.SetTimer(25.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        assertEquals(PlaybackCommand.SetTimer(25.0, ChaptersTimerOption(1)), eventBus.commands.first())
       }
 
     @Test
@@ -643,22 +657,22 @@ class MediaRepositoryTest {
     fun `a seek discontinuity re-arms an episode timer from the new position`() =
       runTest {
         playing(podcast(progress = progress(35.0)))
-        repository.updateTimer(CurrentEpisodeTimerOption)
-        assertEquals(PlaybackCommand.SetTimer(35.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        repository.updateTimer(ChaptersTimerOption(1))
+        assertEquals(PlaybackCommand.SetTimer(35.0, ChaptersTimerOption(1)), eventBus.commands.first())
 
         player.currentMediaItemIndex = 2
         player.currentPositionMs = 5_000L
         player.listener.onPositionDiscontinuity(byPlayback = false)
 
-        assertEquals(PlaybackCommand.SetTimer(45.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        assertEquals(PlaybackCommand.SetTimer(45.0, ChaptersTimerOption(1)), eventBus.commands.first())
       }
 
     @Test
     fun `playback running on into the next chapter leaves the episode timer to expire there`() =
       runTest {
         playing(podcast(progress = progress(35.0)))
-        repository.updateTimer(CurrentEpisodeTimerOption)
-        assertEquals(PlaybackCommand.SetTimer(35.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        repository.updateTimer(ChaptersTimerOption(1))
+        assertEquals(PlaybackCommand.SetTimer(35.0, ChaptersTimerOption(1)), eventBus.commands.first())
 
         player.currentMediaItemIndex = 2
         player.currentPositionMs = 0L
@@ -686,13 +700,252 @@ class MediaRepositoryTest {
     fun `changing the outro re-arms an episode timer`() =
       runTest {
         playing(podcast(progress = progress(35.0)))
-        repository.updateTimer(CurrentEpisodeTimerOption)
-        assertEquals(PlaybackCommand.SetTimer(35.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        repository.updateTimer(ChaptersTimerOption(1))
+        assertEquals(PlaybackCommand.SetTimer(35.0, ChaptersTimerOption(1)), eventBus.commands.first())
 
         every { autoSkipPreferences.get("podcast") } returns AutoSkipConfiguration(introSeconds = 0, outroSeconds = 15)
         repository.refreshTimer()
 
-        assertEquals(PlaybackCommand.SetTimer(20.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        assertEquals(PlaybackCommand.SetTimer(20.0, ChaptersTimerOption(1)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `a two-chapter timer waits through the rest of the current chapter and the next one`() =
+      runTest {
+        playing(podcast(progress = progress(35.0)))
+
+        repository.updateTimer(ChaptersTimerOption(2))
+
+        assertEquals(PlaybackCommand.SetTimer(85.0, ChaptersTimerOption(2)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `a chapter count past the chapters left waits until the end of the book`() =
+      runTest {
+        playing(podcast(progress = progress(35.0)))
+
+        repository.updateTimer(ChaptersTimerOption(5))
+
+        assertEquals(PlaybackCommand.SetTimer(85.0, ChaptersTimerOption(2)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `a two-chapter timer follows the seek`() =
+      runTest {
+        playing(podcast(progress = progress(35.0)))
+        repository.updateTimer(ChaptersTimerOption(2))
+        assertEquals(PlaybackCommand.SetTimer(85.0, ChaptersTimerOption(2)), eventBus.commands.first())
+
+        repository.setTotalPosition(60.0)
+
+        assertEquals(PlaybackCommand.SetTimer(60.0, ChaptersTimerOption(2)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `a three-chapter timer keeps its target when the speed changes`() =
+      runTest {
+        playing(fourChapterBook(at = 35.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(145.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        every { preferences.getPlaybackSpeed() } returns 2f
+        repository.setPlaybackSpeed(2f)
+
+        assertEquals(PlaybackCommand.SetTimer(72.5, ChaptersTimerOption(3)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `a chapter timer re-armed from a later chapter waits only for the chapters left to its target`() =
+      runTest {
+        playing(fourChapterBook(at = 35.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(145.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // playback crosses into chapter c2 (index 2), 5 s in
+        player.currentMediaItemIndex = 2
+        player.currentPositionMs = 5_000L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        // 45 s left of c2 plus all of c3, one boundary to go
+        assertEquals(PlaybackCommand.SetTimer(105.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value, "the visible option shrinks to the chapters left")
+      }
+
+    @Test
+    fun `picking the last chapter clamps a chapter timer to one`() =
+      runTest {
+        playing(fourChapterBook(at = 35.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(145.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        repository.setChapter(3)
+
+        assertEquals(PlaybackCommand.SetTimer(60.0, ChaptersTimerOption(1)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(1), repository.timerOption.value)
+      }
+
+    @Test
+    fun `reordering the book counts a chapter timer again from the current position`() =
+      runTest {
+        playing(podcast(progress = progress(35.0)))
+        repository.updateTimer(ChaptersTimerOption(2))
+        assertEquals(PlaybackCommand.SetTimer(85.0, ChaptersTimerOption(2)), eventBus.commands.first())
+
+        assertTrue(repository.reorderPlayingItem("podcast", descending()))
+
+        // the rebuilt queue is prepared first, then the timer is counted from the new position
+        assertEquals(PlaybackCommand.PreparePlayback(repository.playingBook.value!!), eventBus.commands.first())
+        assertEquals(PlaybackCommand.SetTimer(65.0, ChaptersTimerOption(2)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `a chapter that plays through shrinks the visible option without re-arming`() =
+      runTest {
+        playing(fourChapterBook(at = 35.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(145.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // playback crosses into chapter c2 on its own
+        player.currentMediaItemIndex = 2
+        player.currentPositionMs = 5_000L
+        player.listener.onPositionDiscontinuity(byPlayback = true)
+
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+        assertEquals(null, withTimeoutOrNull(100L) { eventBus.commands.first() }, "the countdown is not restarted")
+      }
+
+    @Test
+    fun `arming a count past the chapters left clamps it to the chapters left`() =
+      runTest {
+        playing(podcast(progress = progress(90.0)))
+
+        repository.updateTimer(ChaptersTimerOption(3))
+
+        assertEquals(PlaybackCommand.SetTimer(30.0, ChaptersTimerOption(1)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(1), repository.timerOption.value)
+      }
+
+    @Test
+    fun `picking a chapter retargets a chapter timer from the picked chapter`() =
+      runTest {
+        playing(fourChapterBook(at = 35.0))
+        repository.updateTimer(ChaptersTimerOption(2))
+        assertEquals(PlaybackCommand.SetTimer(85.0, ChaptersTimerOption(2)), eventBus.commands.first())
+
+        repository.setChapter(0)
+
+        // two chapters from the start of c0, not the old target c2
+        assertEquals(PlaybackCommand.SetTimer(70.0, ChaptersTimerOption(2)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `changing the outro re-arms a two-chapter timer`() =
+      runTest {
+        every { autoSkipPreferences.get("podcast") } returns AutoSkipConfiguration(introSeconds = 0, outroSeconds = 10)
+        playing(podcast(progress = progress(35.0)))
+
+        repository.updateTimer(ChaptersTimerOption(2))
+
+        assertEquals(PlaybackCommand.SetTimer(65.0, ChaptersTimerOption(2)), eventBus.commands.first())
+      }
+
+    @Test
+    fun `timer expiry clears pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // seeking to the already-current position leaves retargetChaptersTimer armed until a discontinuity
+        repository.setChapter(0)
+        eventBus.emit(PlaybackEvent.TimerExpired)
+
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        // must shrink toward the original target c2 (c1 + c2 = 90s), not retarget for 3 more chapters (150s)
+        assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+      }
+
+    @Test
+    fun `switching books clears pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0).copy(id = "book-1"))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        repository.setChapter(0)
+        repository.registerPlayingBook(fourChapterBook(at = 0.0).copy(id = "book-2"))
+        assertEquals(PlaybackCommand.CancelTimer, eventBus.commands.first())
+
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+      }
+
+    @Test
+    fun `applying a new timer clears pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        repository.setChapter(0)
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+      }
+
+    @Test
+    fun `natural chapter transition does not consume pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // same-position chapter pick queues retargetChaptersTimer; an auto-transition arriving first must not consume it
+        repository.setChapter(0)
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = true)
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        assertEquals(PlaybackCommand.SetTimer(150.0, ChaptersTimerOption(3)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(3), repository.timerOption.value)
+      }
+
+    @Test
+    fun `registering same book with unchanged chapter order keeps chapter timer target`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // advance to c1 and re-register same book with changed metadata only
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        val updated = fourChapterBook(at = 30.0).copy(title = "Updated title")
+        repository.registerPlayingBook(updated)
+
+        assertEquals(null, withTimeoutOrNull(100L) { eventBus.commands.first() })
+        assertEquals(ChaptersTimerOption(3), repository.timerOption.value)
       }
   }
 
@@ -754,7 +1007,7 @@ class MediaRepositoryTest {
     @Test
     fun `a failed apply does not publish a timer option`() =
       runTest {
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
 
         assertNull(repository.timerOption.value)
       }
@@ -762,19 +1015,19 @@ class MediaRepositoryTest {
     @Test
     fun `a failed manual option is retried when playback starts`() =
       runTest {
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
         assertNull(repository.timerOption.value)
 
         playing(podcast(progress = progress(10.0)), playing = true)
 
-        assertEquals(CurrentEpisodeTimerOption, repository.timerOption.value)
+        assertEquals(ChaptersTimerOption(1), repository.timerOption.value)
       }
 
     @Test
     fun `a seek adjustment does not count as a manual timer decision`() =
       runTest {
         playing(podcast(progress = progress(35.0)), playing = true)
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
 
         repository.setTotalPosition(50.0)
 
@@ -844,17 +1097,17 @@ class MediaRepositoryTest {
           }
         playing(inconsistent, playing = true)
 
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
 
-        assertEquals(CurrentEpisodeTimerOption, repository.timerOption.value)
-        assertEquals(PlaybackCommand.SetTimer(0.0, CurrentEpisodeTimerOption), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(1), repository.timerOption.value)
+        assertEquals(PlaybackCommand.SetTimer(0.0, ChaptersTimerOption(1)), eventBus.commands.first())
       }
 
     @Test
     fun `a deferred manual option is scoped to its book`() =
       runTest {
         playing(podcast(id = "book-1", chapters = emptyList()), playing = true)
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
         assertNull(repository.timerOption.value)
 
         playing(podcast(id = "book-2", progress = progress(10.0)), playing = true)
@@ -898,7 +1151,7 @@ class MediaRepositoryTest {
     fun `a seek does not rewrite the book entry`() =
       runTest {
         playing(podcast(progress = progress(35.0)), playing = true)
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
 
         repository.setTotalPosition(50.0)
 
@@ -985,7 +1238,7 @@ class MediaRepositoryTest {
         player.isPlaying = false
         repository = buildRepository()
         clearMocks(activator, travelContextProvider, answers = false)
-        every { preferences.getEffectiveTimerOption("book-ep") } returns CurrentEpisodeTimerOption
+        every { preferences.getEffectiveTimerOption("book-ep") } returns ChaptersTimerOption(1)
 
         playing(podcast(id = "book-ep", progress = progress(10.0)), playing = false)
         assertNull(repository.timerOption.value)
@@ -994,7 +1247,7 @@ class MediaRepositoryTest {
 
         player.isPlaying = true
         player.listener.onIsPlayingChanged(true)
-        assertEquals(CurrentEpisodeTimerOption, repository.timerOption.value)
+        assertEquals(ChaptersTimerOption(1), repository.timerOption.value)
       }
 
     @Test
@@ -1002,7 +1255,7 @@ class MediaRepositoryTest {
       runTest {
         every { preferences.getEffectiveTimerOption(any()) } returns SmartTimerOption
 
-        repository.updateTimer(CurrentEpisodeTimerOption)
+        repository.updateTimer(ChaptersTimerOption(1))
         assertNull(repository.timerOption.value)
 
         playing(podcast(id = "book-deferred", progress = progress(10.0)), playing = false)
@@ -1010,7 +1263,7 @@ class MediaRepositoryTest {
 
         player.isPlaying = true
         player.listener.onIsPlayingChanged(true)
-        assertEquals(CurrentEpisodeTimerOption, repository.timerOption.value)
+        assertEquals(ChaptersTimerOption(1), repository.timerOption.value)
       }
 
     @Test

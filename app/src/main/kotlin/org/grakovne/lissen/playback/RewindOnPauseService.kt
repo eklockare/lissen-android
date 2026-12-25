@@ -73,7 +73,7 @@ class RewindOnPauseService
 
       val settings = preferences.getRewindOnPause()
       if (!settings.enabled) return
-      if (playbackTimer.isEpisodeTimerExpiring ||
+      if (playbackTimer.isChaptersTimerExpiring ||
         playbackTimer.isSmartTimerExpiring ||
         ambientTailController.isAmbientTailPlaying.value
       ) {

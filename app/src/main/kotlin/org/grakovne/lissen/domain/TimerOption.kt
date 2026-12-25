@@ -9,7 +9,13 @@ class DurationTimerOption(
   val duration: Int,
 ) : TimerOption
 
-data object CurrentEpisodeTimerOption : TimerOption
+data class ChaptersTimerOption(
+  val chapters: Int,
+) : TimerOption {
+  init {
+    require(chapters >= 1) { "Chapters timer must cover at least one chapter" }
+  }
+}
 
 data object SmartTimerOption : TimerOption
 

@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.grakovne.lissen.R
 import org.grakovne.lissen.common.withHaptic
-import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
+import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.domain.SmartTimerOption
@@ -45,11 +45,16 @@ import org.grakovne.lissen.ui.components.LissenModalBottomSheet
 import org.grakovne.lissen.ui.components.slider.SleepTimerSlider
 import org.grakovne.lissen.ui.screens.settings.composable.SmartSleepPermissionPromptEffect
 
+// the default timer is set without a book, so the chapter count is capped here and
+// clamped again against the real book when the timer is armed
+internal const val MAX_DEFAULT_TIMER_CHAPTERS = 10
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimerComposable(
   currentOption: TimerOption?,
   libraryType: LibraryType,
+  maxChapters: Int,
   onOptionSelected: (TimerOption?) -> Unit,
   onDismissRequest: () -> Unit,
   shouldPromptSmartSleepPermissions: () -> Boolean = { false },
@@ -66,6 +71,12 @@ fun TimerComposable(
     onPrompted = onSmartSleepPermissionsPrompted,
     onLocationPermissionResult = onLocationPermissionResult,
   )
+
+  val presets: List<TimerOption?> =
+    when (currentOption) {
+      is ChaptersTimerOption -> listOf(null) + CHAPTER_PRESETS.map { ChaptersTimerOption(it) }
+      else -> listOf(null) + DURATION_PRESETS.map { DurationTimerOption(it) }
+    }
 
   LissenModalBottomSheet(
     containerColor = colorScheme.background,
@@ -88,6 +99,7 @@ fun TimerComposable(
           libraryType = libraryType,
           context = context,
           option = currentOption,
+          maxChapters = maxChapters,
           modifier =
             Modifier
               .fillMaxWidth()
@@ -150,13 +162,14 @@ fun TimerComposable(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-          OptionPresets.forEach { value ->
+          presets.forEach { value ->
             FilledTonalButton(
               onClick = {
                 withHaptic(view) {
                   onOptionSelected(value)
                 }
               },
+              enabled = value !is ChaptersTimerOption || value.chapters <= maxChapters,
               modifier = Modifier.size(56.dp),
               shape = CircleShape,
               colors =
@@ -187,7 +200,12 @@ fun TimerComposable(
                 )
               } else {
                 Text(
-                  text = value.duration.toString(),
+                  text =
+                    when (value) {
+                      is ChaptersTimerOption -> value.chapters.toString()
+                      is DurationTimerOption -> value.duration.toString()
+                      SmartTimerOption -> stringResource(R.string.timer_option_smart_short)
+                    },
                   style =
                     if (currentOption.isSame(value)) {
                       typography.labelMedium.copy(fontWeight = FontWeight.Bold)
@@ -208,17 +226,11 @@ fun TimerComposable(
 
 private fun TimerOption?.isSame(that: TimerOption?) =
   when (this) {
-    CurrentEpisodeTimerOption -> that == CurrentEpisodeTimerOption
-    is DurationTimerOption -> that is DurationTimerOption && that.duration == this.duration
+    is ChaptersTimerOption -> that is ChaptersTimerOption && that.chapters == chapters
+    is DurationTimerOption -> that is DurationTimerOption && that.duration == duration
     SmartTimerOption -> that == SmartTimerOption
     null -> that == null
   }
 
-private val OptionPresets =
-  listOf(
-    null,
-    DurationTimerOption(10),
-    DurationTimerOption(15),
-    DurationTimerOption(30),
-    DurationTimerOption(60),
-  )
+private val CHAPTER_PRESETS = listOf(2, 3, 5, 7)
+private val DURATION_PRESETS = listOf(10, 15, 30, 60)

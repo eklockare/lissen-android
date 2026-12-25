@@ -295,12 +295,12 @@ run_adb -s "$SERIAL" install -r -t "$DEBUG_TEST_APK" >/dev/null
 run_adb -s "$SERIAL" shell cmd package compile -m speed -f com.triplicatebio.lissen.debug >/dev/null || true
 
 reset_mock_abs
-COMPOSE_CLASSES="${COMPOSE_CLASSES:-org.grakovne.lissen.ui.screens.settings.advanced.SleepTimerSettingsScreenTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepUxVisualAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepCombinatorialAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepPreferencesAndBackupAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepLiveLearningAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepSignalControlsAndroidTest,org.grakovne.lissen.logging.SafExportFileSinkAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.OpenConfigDocumentContractAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.AdvancedExportUiAndroidTest,org.grakovne.lissen.playback.smart.AmbientTailVolumeAndroidTest,org.grakovne.lissen.ui.components.LissenToggleTest,org.grakovne.lissen.ui.components.slider.CommonSliderEdgeLabelTest,org.grakovne.lissen.ui.screens.settings.composable.EqualizerSettingsComposableTest,org.grakovne.lissen.ui.SettingsE2ETest,org.grakovne.lissen.ui.SleepTimerSettingsE2ETest,org.grakovne.lissen.ui.RewindOnPauseSettingsE2ETest,org.grakovne.lissen.ui.CacheSettingsE2ETest,org.grakovne.lissen.ui.ConfigBackupE2ETest,org.grakovne.lissen.ui.LandscapeE2ETest,org.grakovne.lissen.ui.PlayerE2ETest#player_playsASelectedChapterAfterDownloadingOnlyTheCurrentOne,org.grakovne.lissen.ui.PlayerE2ETest#player_normalizesInconsistentServerChapters,org.grakovne.lissen.playback.MediaLibrarySessionCallbackTest,org.grakovne.lissen.playback.RewindOnPauseAcceptanceTest,org.grakovne.lissen.playback.RewindOnPauseAtTheEndAcceptanceTest,org.grakovne.lissen.playback.ForegroundRefreshAcceptanceTest,org.grakovne.lissen.content.cache.persistent.ContentCachingRollbackIntegrationTest,org.grakovne.lissen.ui.DefaultTimerActivationE2ETest,org.grakovne.lissen.ui.screens.library.LibraryGridScreenTest,org.grakovne.lissen.ui.screens.library.composables.LibraryGridComposableTest,org.grakovne.lissen.ui.screens.player.composable.TrackControlGeometryTest}"
+COMPOSE_CLASSES="${COMPOSE_CLASSES:-org.grakovne.lissen.ui.screens.settings.advanced.SleepTimerSettingsScreenTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepUxVisualAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepCombinatorialAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepPreferencesAndBackupAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepLiveLearningAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.SmartSleepSignalControlsAndroidTest,org.grakovne.lissen.logging.SafExportFileSinkAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.OpenConfigDocumentContractAndroidTest,org.grakovne.lissen.ui.screens.settings.advanced.AdvancedExportUiAndroidTest,org.grakovne.lissen.playback.smart.AmbientTailVolumeAndroidTest,org.grakovne.lissen.ui.components.LissenToggleTest,org.grakovne.lissen.ui.components.slider.CommonSliderEdgeLabelTest,org.grakovne.lissen.ui.screens.settings.composable.EqualizerSettingsComposableTest,org.grakovne.lissen.ui.SettingsE2ETest,org.grakovne.lissen.ui.SleepTimerSettingsE2ETest,org.grakovne.lissen.ui.RewindOnPauseSettingsE2ETest,org.grakovne.lissen.ui.CacheSettingsE2ETest,org.grakovne.lissen.ui.ConfigBackupE2ETest,org.grakovne.lissen.ui.LandscapeE2ETest,org.grakovne.lissen.ui.PlayerE2ETest#player_playsASelectedChapterAfterDownloadingOnlyTheCurrentOne,org.grakovne.lissen.ui.PlayerE2ETest#player_normalizesInconsistentServerChapters,org.grakovne.lissen.playback.MediaLibrarySessionCallbackTest,org.grakovne.lissen.playback.RewindOnPauseAcceptanceTest,org.grakovne.lissen.playback.RewindOnPauseAtTheEndAcceptanceTest,org.grakovne.lissen.playback.ForegroundRefreshAcceptanceTest,org.grakovne.lissen.playback.ChapterFileBoundaryTest,org.grakovne.lissen.content.cache.persistent.ContentCachingRollbackIntegrationTest,org.grakovne.lissen.ui.DefaultTimerActivationE2ETest,org.grakovne.lissen.ui.screens.library.LibraryGridScreenTest,org.grakovne.lissen.ui.screens.library.composables.LibraryGridComposableTest,org.grakovne.lissen.ui.screens.player.composable.TrackControlGeometryTest,org.grakovne.lissen.ui.components.slider.SleepTimerSliderTest,org.grakovne.lissen.ui.screens.player.composable.TimerComposableTest}"
 run_instrumentation \
   "Compose UI, Combinatorial, Live Learning, Visual Screenshot, Old Settings & Playback androidTest" \
   "com.triplicatebio.lissen.debug.test/org.grakovne.lissen.HiltTestRunner" \
   "$RESULTS_DIR/android_test.txt" \
-  "${UI_MIN_TESTS:-179}" \
+  "${UI_MIN_TESTS:-194}" \
   -e class "$COMPOSE_CLASSES" \
   -e e2eHost "$E2E_HOST" \
   -e e2eUsername "demo" \
@@ -350,7 +350,7 @@ run_instrumentation \
   "R8 Minified Settings & Smart Sleep E2E" \
   "org.grakovne.lissen.minifiedtest/androidx.test.runner.AndroidJUnitRunner" \
   "$RESULTS_DIR/minified_settings_e2e.txt" \
-  "${UI_MIN_TESTS:-20}" \
+  "${UI_MIN_TESTS:-21}" \
   -e class "$MINIFIED_SETTINGS_CLASSES" \
   -e e2eHost "$E2E_HOST" \
   -e e2eUsername "demo" \
@@ -367,7 +367,7 @@ run_instrumentation \
   "R8 Minified Login, Library & Playback E2E" \
   "org.grakovne.lissen.minifiedtest/androidx.test.runner.AndroidJUnitRunner" \
   "$RESULTS_DIR/minified_core_e2e.txt" \
-  "${UI_MIN_TESTS:-27}" \
+  "${UI_MIN_TESTS:-29}" \
   -e class "$MINIFIED_CORE_CLASSES" \
   -e e2eHost "$E2E_HOST" \
   -e e2eUsername "demo" \

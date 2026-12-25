@@ -41,6 +41,7 @@ fun CommonSlider(
         onUpdate = onUpdate,
       )
     }
+  sliderState.bounds = range
 
   LaunchedEffect(Unit) { sliderState.snapTo(sliderState.current) }
   LaunchedEffect(internalValue) { sliderState.animateDecayTo(internalValue.toFloat().coerceIn(floatRange)) }

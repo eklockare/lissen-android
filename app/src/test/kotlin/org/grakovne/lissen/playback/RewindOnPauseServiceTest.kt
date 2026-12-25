@@ -64,7 +64,7 @@ class RewindOnPauseServiceTest {
 
     every { preferences.getRewindOnPause() } answers { settings }
     every { autoSkipPreferences.get(any()) } answers { autoSkip }
-    every { playbackTimer.isEpisodeTimerExpiring } answers { episodeTimerExpiring }
+    every { playbackTimer.isChaptersTimerExpiring } answers { episodeTimerExpiring }
     every { playbackTimer.isSmartTimerExpiring } returns false
     every { ambientTailController.isAmbientTailPlaying } returns ambientTailPlaying
 

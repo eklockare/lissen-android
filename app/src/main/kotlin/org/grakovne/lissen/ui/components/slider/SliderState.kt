@@ -8,10 +8,11 @@ import kotlin.math.roundToInt
 
 class SliderState(
   current: Int,
-  val bounds: ClosedRange<Int>,
+  var bounds: ClosedRange<Int>,
   private val onUpdate: (Float) -> Unit,
 ) {
-  private val floatBounds = bounds.start.toFloat()..bounds.endInclusive.toFloat()
+  private val floatBounds: ClosedFloatingPointRange<Float>
+    get() = bounds.start.toFloat()..bounds.endInclusive.toFloat()
   private val animState = Animatable(current.toFloat())
 
   val current: Float

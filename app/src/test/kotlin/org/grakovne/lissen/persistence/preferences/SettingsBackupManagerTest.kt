@@ -191,13 +191,25 @@ class SettingsBackupManagerTest {
     }
 
     @Test
-    fun `maps default sleep timer episode option`() {
+    fun `maps legacy default sleep timer episode option as one chapter`() {
       every { sharedPreferences.getString("default_sleep_timer", null) } returns """{"type":"episode"}"""
 
       val backup = preferences.exportSettings()
 
-      assertEquals("episode", backup.defaultSleepTimerType)
+      assertEquals("chapters", backup.defaultSleepTimerType)
       assertNull(backup.defaultSleepTimerMinutes)
+      assertEquals(1, backup.defaultSleepTimerCount)
+    }
+
+    @Test
+    fun `maps default sleep timer chapters option`() {
+      every { sharedPreferences.getString("default_sleep_timer", null) } returns """{"type":"chapters","count":3}"""
+
+      val backup = preferences.exportSettings()
+
+      assertEquals("chapters", backup.defaultSleepTimerType)
+      assertNull(backup.defaultSleepTimerMinutes)
+      assertEquals(3, backup.defaultSleepTimerCount)
     }
 
     @Test
@@ -541,12 +553,71 @@ class SettingsBackupManagerTest {
     }
 
     @Test
-    fun `saves default sleep timer episode option`() {
+    fun `saves legacy default sleep timer episode option as one chapter`() {
       preferences.importSettings(SettingsBackup(defaultSleepTimerType = "episode"))
 
       verify {
-        editor.putString("default_sleep_timer", match { it.contains("episode") })
+        editor.putString(
+          "default_sleep_timer",
+          match { it.contains("\"type\":\"chapters\"") && it.contains("\"count\":1") },
+        )
       }
+    }
+
+    @Test
+    fun `saves default sleep timer chapters option with count`() {
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = 3))
+
+      verify {
+        editor.putString(
+          "default_sleep_timer",
+          match { it.contains("\"type\":\"chapters\"") && it.contains("\"count\":3") },
+        )
+      }
+    }
+
+    @Test
+    fun `clamps imported default sleep timer chapter count to maximum`() {
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = 50_000))
+
+      verify {
+        editor.putString(
+          "default_sleep_timer",
+          match { it.contains("\"type\":\"chapters\"") && it.contains("\"count\":1000") },
+        )
+      }
+    }
+
+    @Test
+    fun `ignores non-positive default sleep timer chapter count`() {
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = 0))
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = -2))
+
+      verify(exactly = 0) { editor.putString("default_sleep_timer", any()) }
+      verify(exactly = 0) { editor.remove("default_sleep_timer") }
+    }
+
+    @Test
+    fun `round-trips default sleep timer chapters fields through raw Moshi JSON`() {
+      val adapter = moshi.adapter(SettingsBackup::class.java)
+      val rawJson = """{"defaultSleepTimerType":"chapters","defaultSleepTimerCount":4}"""
+      val decoded = requireNotNull(adapter.fromJson(rawJson))
+
+      assertEquals("chapters", decoded.defaultSleepTimerType)
+      assertEquals(4, decoded.defaultSleepTimerCount)
+
+      preferences.importSettings(decoded)
+      verify {
+        editor.putString(
+          "default_sleep_timer",
+          """{"type":"chapters","count":4}""",
+        )
+      }
+
+      every { sharedPreferences.getString("default_sleep_timer", null) } returns """{"type":"chapters","count":4}"""
+      val reEncoded = adapter.toJson(preferences.exportSettings())
+      assertTrue(reEncoded.contains(""""defaultSleepTimerType":"chapters""""))
+      assertTrue(reEncoded.contains(""""defaultSleepTimerCount":4"""))
     }
 
     @Test

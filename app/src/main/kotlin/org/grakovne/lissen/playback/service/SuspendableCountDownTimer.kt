@@ -36,6 +36,7 @@ internal class SuspendableCountDownTimer(
   }
 
   override fun resume(): Countdown {
+    cancel()
     val timer = SuspendableCountDownTimer(remainingMillis, intervalMillis, onTickSeconds, onFinished)
     timer.start()
 
