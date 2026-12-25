@@ -138,20 +138,19 @@ BOOKS = [
         "seriesId": "series-1",
         "seriesName": "Midnight Tales",
         "seriesSeq": "1",
-        "description": "Deterministic six-chapter audiobook for Lissen Smart KVM UI/E2E verification.",
+        "description": "Deterministic five-chapter audiobook for Lissen Smart KVM UI/E2E verification.",
         "fileIno": "file-book-1-main",
         "filename": "sleepy_hollow.wav",
         "chapters": [
             {"id": "0", "start": 0.0, "end": 150.0, "title": "1 - Evening Calm"},
-            {"id": "1", "start": 150.0, "end": 180.0, "title": "2 - Deep Sleep"},
-            {"id": "2", "start": 180.0, "end": 210.0, "title": "3 - Quiet Hours"},
-            {"id": "3", "start": 210.0, "end": 240.0, "title": "4 - Midnight Drift"},
-            {"id": "4", "start": 240.0, "end": 270.0, "title": "5 - Dawn Prelude"},
+            {"id": "1", "start": 150.0, "end": 220.0, "title": "2 - Deep Sleep"},
+            {"id": "2", "start": 220.0, "end": 250.0, "title": "3 - Quiet Hours"},
+            {"id": "3", "start": 250.0, "end": 275.0, "title": "4 - Midnight Drift"},
             {
-                "id": "5",
-                "start": 270.0,
+                "id": "4",
+                "start": 275.0,
                 "end": float(AUDIO_DURATION_SEC),
-                "title": "6 - Morning Light",
+                "title": "5 - Morning Light",
             },
         ],
     },
@@ -919,18 +918,17 @@ def run_selftest() -> None:
         num_chapters = {
             item["id"]: item["media"]["numChapters"] for item in library_items
         }
-        assert num_chapters == {"book-1": 6, "book-2": 2, "book-3": 6, "book-4": 3}
+        assert num_chapters == {"book-1": 5, "book-2": 2, "book-3": 6, "book-4": 3}
         st, raw, _ = req("GET", "/api/items/book-1")
         detail = json.loads(raw)
         assert st == 200 and [
             (c["start"], c["end"]) for c in detail["media"]["chapters"]
         ] == [
             (0.0, 150.0),
-            (150.0, 180.0),
-            (180.0, 210.0),
-            (210.0, 240.0),
-            (240.0, 270.0),
-            (270.0, 300.0),
+            (150.0, 220.0),
+            (220.0, 250.0),
+            (250.0, 275.0),
+            (275.0, 300.0),
         ]
         st, raw, _ = req("GET", "/api/items/book-2")
         book2_detail = json.loads(raw)
