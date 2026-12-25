@@ -18,8 +18,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: self-hosted
-    #runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
@@ -51,3 +50,13 @@ jobs:
       # Run Build Project
       - name: Build gradle project
         run: ./gradlew build -Proom.schemaLocation=$GITHUB_WORKSPACE/app/schemas
+
+      # Upload the APKs as workflow artifacts (self-hosted runner never did this)
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: lissen-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
