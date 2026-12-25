@@ -284,6 +284,8 @@ class MediaRepository
             "TimerExpired received: wasSmart=$wasSmart, ambientActive=${isAmbientTailActive()}, expiryPending=${smartSleepTimerService.isExpiryPending.value}",
           )
           defaultTimerActivator.onTimerExpired()
+          timerTargetChapterId = null
+          retargetChaptersTimer = false
           _timerOption.value = null
           _timerRemaining.value = null
           if (!wasSmart && !ambientTailController.isAmbientTailPlaying.value) {
@@ -672,6 +674,8 @@ class MediaRepository
       if (sendCancelCommand) {
         clearActiveTimer()
       } else {
+        timerTargetChapterId = null
+        retargetChaptersTimer = false
         _timerOption.value = null
         _timerRemaining.value = null
       }
@@ -687,6 +691,8 @@ class MediaRepository
 
     private fun clearActiveTimer() {
       val active = _timerOption.value ?: return
+      timerTargetChapterId = null
+      retargetChaptersTimer = false
       _timerOption.value = null
       _timerRemaining.value = null
       if (active == SmartTimerOption) {

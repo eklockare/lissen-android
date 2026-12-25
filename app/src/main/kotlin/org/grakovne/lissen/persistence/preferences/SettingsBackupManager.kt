@@ -140,10 +140,14 @@ class SettingsBackupManager
           backup.defaultSleepTimerMinutes
             ?.takeIf { it > 0 }
             ?.coerceAtMost(MAX_SLEEP_TIMER_MINUTES)
+        val validCount =
+          backup.defaultSleepTimerCount
+            ?.takeIf { it > 0 }
+            ?.coerceAtMost(MAX_SLEEP_TIMER_CHAPTERS)
         TimerOptionDto(
           type = backup.defaultSleepTimerType,
           minutes = validMinutes,
-          count = backup.defaultSleepTimerCount,
+          count = validCount,
         ).toTimerOption()
           ?.let { playback.saveDefaultTimerOption(it) }
       }
@@ -205,6 +209,7 @@ class SettingsBackupManager
       private const val MIN_DOWNLOAD_CHAPTERS_COUNT = 1
       private const val MAX_DOWNLOAD_CHAPTERS_COUNT = 1_000
       private const val MAX_SLEEP_TIMER_MINUTES = 1_440
+      private const val MAX_SLEEP_TIMER_CHAPTERS = 1_000
       private const val MAX_USER_AGENT_LENGTH = 512
       private const val MAX_CUSTOM_HEADERS = 50
       private const val MAX_HEADER_NAME_LENGTH = 256

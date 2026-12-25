@@ -165,6 +165,7 @@ class PlaybackTimer
       timer?.stop()
       timer = null
       option = null
+      boundariesPassed = 0
 
       exoPlayer.removeListener(playerListener)
     }

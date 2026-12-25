@@ -848,6 +848,51 @@ class MediaRepositoryTest {
 
         assertEquals(PlaybackCommand.SetTimer(65.0, ChaptersTimerOption(2)), eventBus.commands.first())
       }
+
+    @Test
+    fun `timer expiry clears pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        // seeking to the already-current position leaves retargetChaptersTimer armed until a discontinuity
+        repository.setChapter(0)
+        eventBus.emit(PlaybackEvent.TimerExpired)
+
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        // must shrink toward the original target c2 (c1 + c2 = 90s), not retarget for 3 more chapters (150s)
+        assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+      }
+
+    @Test
+    fun `switching books clears pending chapter retarget state`() =
+      runTest {
+        playing(fourChapterBook(at = 0.0).copy(id = "book-1"))
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        repository.setChapter(0)
+        repository.registerPlayingBook(fourChapterBook(at = 0.0).copy(id = "book-2"))
+        assertEquals(PlaybackCommand.CancelTimer, eventBus.commands.first())
+
+        repository.updateTimer(ChaptersTimerOption(3))
+        assertEquals(PlaybackCommand.SetTimer(120.0, ChaptersTimerOption(3)), eventBus.commands.first())
+
+        player.currentMediaItemIndex = 1
+        player.currentPositionMs = 0L
+        player.listener.onPositionDiscontinuity(byPlayback = false)
+
+        assertEquals(PlaybackCommand.SetTimer(90.0, ChaptersTimerOption(2)), eventBus.commands.first())
+        assertEquals(ChaptersTimerOption(2), repository.timerOption.value)
+      }
   }
 
   @Nested

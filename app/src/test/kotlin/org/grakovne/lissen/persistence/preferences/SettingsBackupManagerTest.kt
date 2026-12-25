@@ -577,6 +577,27 @@ class SettingsBackupManagerTest {
     }
 
     @Test
+    fun `clamps imported default sleep timer chapter count to maximum`() {
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = 50_000))
+
+      verify {
+        editor.putString(
+          "default_sleep_timer",
+          match { it.contains("\"type\":\"chapters\"") && it.contains("\"count\":1000") },
+        )
+      }
+    }
+
+    @Test
+    fun `ignores non-positive default sleep timer chapter count`() {
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = 0))
+      preferences.importSettings(SettingsBackup(defaultSleepTimerType = "chapters", defaultSleepTimerCount = -2))
+
+      verify(exactly = 0) { editor.putString("default_sleep_timer", any()) }
+      verify(exactly = 0) { editor.remove("default_sleep_timer") }
+    }
+
+    @Test
     fun `saves default sleep timer duration option with minutes`() {
       preferences.importSettings(SettingsBackup(defaultSleepTimerType = "duration", defaultSleepTimerMinutes = 20))
 
