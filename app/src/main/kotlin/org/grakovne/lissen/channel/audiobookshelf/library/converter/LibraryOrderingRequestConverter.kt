@@ -11,14 +11,14 @@ class LibraryOrderingRequestConverter
   @Inject
   constructor() {
     fun apply(configuration: LibraryOrderingConfiguration): Pair<String, String> {
+      // Rating sorts have no server-side column; the paging source sorts those locally
+      // and only needs a stable order, so they fall back to the title sort.
       val option =
         when (configuration.option) {
           LibraryOrderingOption.TITLE -> "media.metadata.title"
           LibraryOrderingOption.AUTHOR -> "media.metadata.authorName"
           LibraryOrderingOption.CREATED_AT -> "addedAt"
           LibraryOrderingOption.UPDATED_AT -> "mtimeMs"
-          // The server has no sortable column for plus-fork ratings; the paging
-          // source sorts these locally and only needs a stable server order.
           LibraryOrderingOption.SERVER_RATING -> "media.metadata.title"
           LibraryOrderingOption.AUDIBLE_RATING -> "media.metadata.title"
         }

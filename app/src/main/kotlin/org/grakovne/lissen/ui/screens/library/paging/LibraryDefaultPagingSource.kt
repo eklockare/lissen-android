@@ -98,32 +98,34 @@ class LibraryDefaultPagingSource(
     pageSize: Int,
     pageNumber: Int,
     acc: List<LibraryEntry> = emptyList(),
-  ): OperationResult<List<LibraryEntry>> = mediaChannel
-    .fetchLibrary(
-      libraryId = libraryId,
-      pageSize = pageSize,
-      pageNumber = pageNumber,
-    ).flatMap { page ->
-      val entries = acc + page.items
+  ): OperationResult<List<LibraryEntry>> =
+    mediaChannel
+      .fetchLibrary(
+        libraryId = libraryId,
+        pageSize = pageSize,
+        pageNumber = pageNumber,
+      ).flatMap { page ->
+        val entries = acc + page.items
 
-      when {
-        page.items.isEmpty() || entries.size >= page.totalItems -> Success(entries)
-        else -> fetchAllLibraryEntries(libraryId, pageSize, pageNumber + 1, entries)
+        when {
+          page.items.isEmpty() || entries.size >= page.totalItems -> Success(entries)
+          else -> fetchAllLibraryEntries(libraryId, pageSize, pageNumber + 1, entries)
+        }
       }
-    }
 
   // Unrated books (and non-book entries like series headers) sort last in both directions.
   private fun sortByRating(
     entries: List<LibraryEntry>,
     ordering: LibraryOrderingConfiguration,
   ): List<LibraryEntry> {
-    fun rating(entry: LibraryEntry): Double? =
-      when (ordering.option) {
-        LibraryOrderingOption.SERVER_RATING ->
-          (entry as? LibraryEntry.BookEntry)?.book?.serverRating?.averageRating
+    fun rating(entry: LibraryEntry): Double? {
+      val book = (entry as? LibraryEntry.BookEntry)?.book ?: return null
 
-        else -> (entry as? LibraryEntry.BookEntry)?.book?.audibleRating?.averageRating
+      return when (ordering.option) {
+        LibraryOrderingOption.SERVER_RATING -> book.serverRating?.averageRating
+        else -> book.audibleRating?.averageRating
       }
+    }
 
     val (rated, unrated) = entries.partition { rating(it) != null }
 
