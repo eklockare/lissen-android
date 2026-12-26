@@ -39,14 +39,54 @@ class MetadataFilterTest {
     )
 
   @Test
-  fun `defaults match eriks example mood AND genre OR cw OR and groups AND`() {
+  fun `defaults match eriks example mood AND genre OR cw OR tags OR and groups AND`() {
     val state = MetadataFilterState()
     assertEquals(MetadataFilterOperator.AND, state.selectionOf(MetadataFilterGroup.MOOD).operator)
     assertEquals(MetadataFilterOperator.OR, state.selectionOf(MetadataFilterGroup.GENRE).operator)
     assertEquals(MetadataFilterOperator.OR, state.selectionOf(MetadataFilterGroup.CONTENT_WARNING).operator)
+    assertEquals(MetadataFilterOperator.OR, state.selectionOf(MetadataFilterGroup.TAGS).operator)
     assertEquals(MetadataFilterOperator.AND, state.groupsOperator)
     assertEquals(true, state.isEmpty())
     assertEquals(true, state.matches(book))
+  }
+
+  @Test
+  fun `plain abs tags filter through the TAGS group`() {
+    val tagged = book.copy(tags = listOf("classic", "Favourite"))
+    val untagged = book.copy(tags = emptyList())
+
+    val state = MetadataFilterState().withValueAdded(MetadataFilterGroup.TAGS, "classic")
+    assertEquals(true, state.matches(tagged))
+    assertEquals(false, state.matches(untagged))
+
+    // case-insensitive via slug normalization
+    assertEquals(true, MetadataFilterState().withValueAdded(MetadataFilterGroup.TAGS, "FAVOURITE").matches(tagged))
+  }
+
+  @Test
+  fun `state persisted before TAGS existed still applies a tag selection`() {
+    val legacy =
+      MetadataFilterState(
+        groups =
+          listOf(
+            MetadataGroupSelection(MetadataFilterGroup.MOOD, emptySet(), MetadataFilterOperator.AND),
+            MetadataGroupSelection(MetadataFilterGroup.GENRE, emptySet(), MetadataFilterOperator.OR),
+            MetadataGroupSelection(MetadataFilterGroup.CONTENT_WARNING, emptySet(), MetadataFilterOperator.OR),
+          ),
+      )
+
+    val applied = legacy.withValueAdded(MetadataFilterGroup.TAGS, "classic")
+
+    assertEquals(setOf("classic"), applied.selectionOf(MetadataFilterGroup.TAGS).values)
+    assertEquals(true, applied.matches(book.copy(tags = listOf("Classic"))))
+    assertEquals(4, applied.selections().size)
+  }
+
+  @Test
+  fun `withValueAdded is idempotent`() {
+    val once = MetadataFilterState().withValueAdded(MetadataFilterGroup.GENRE, "fiction")
+    val twice = once.withValueAdded(MetadataFilterGroup.GENRE, "fiction")
+    assertEquals(once, twice)
   }
 
   @Test

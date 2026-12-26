@@ -36,6 +36,7 @@ data class LibraryMetadataResponse(
   val genres: List<String>?,
   val moods: List<String>? = null,
   val contentWarnings: List<String>? = null,
+  val tags: List<String>? = null,
   val series: List<LibrarySeriesResponse>?,
   val description: String?,
   val publisher: String?,

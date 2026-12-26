@@ -173,6 +173,13 @@ class LibraryViewModel
       _groups.value = LibraryGroupsState()
     }
 
+    /** Re-expands previously expanded groups after the screen state was lost (e.g. process death); books load via prefetch. */
+    fun restoreGroupExpansion(groupIds: Set<String>) {
+      if (groupIds.isEmpty()) return
+      Timber.d("User action: restoreGroupExpansion $groupIds")
+      _groups.update { it.copy(expanded = it.expanded + groupIds) }
+    }
+
     private fun alreadyResolved(groupId: String): Boolean = groupId in _groups.value.books || groupId in _groups.value.loading
 
     private suspend fun fetchGroupBooks(entry: LibraryEntry) {

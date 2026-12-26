@@ -102,6 +102,7 @@ class BookResponseConverter
         genres = item.media.metadata.genres ?: emptyList(),
         moods = item.media.metadata.moods ?: emptyList(),
         contentWarnings = item.media.metadata.contentWarnings ?: emptyList(),
+        tags = item.media.metadata.tags ?: emptyList(),
         files = files,
         chapters = chapters,
         libraryId = item.libraryId,

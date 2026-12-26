@@ -16,6 +16,7 @@ class MetadataQueryParserTest {
       moods = listOf("Sad", "Tense"),
       genres = listOf("Fiction", "Mystery"),
       contentWarnings = listOf("Violence"),
+      tags = listOf("classic"),
     )
 
   private fun evaluate(query: String): Boolean? =
@@ -45,6 +46,8 @@ class MetadataQueryParserTest {
     assertEquals(true, evaluate("genre=mystery"))
     assertEquals(true, evaluate("cw=violence"))
     assertEquals(true, evaluate("contentwarning=violence"))
+    assertEquals(true, evaluate("tag=classic"))
+    assertEquals(true, evaluate("tags=classic"))
   }
 
   @Test

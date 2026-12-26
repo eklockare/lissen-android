@@ -31,4 +31,6 @@ data class Book(
   val genres: List<String> = emptyList(),
   val moods: List<String> = emptyList(),
   val contentWarnings: List<String> = emptyList(),
+  // Plain ABS tags (media.metadata.tags), present on stock servers too.
+  val tags: List<String> = emptyList(),
 )

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudOff
@@ -78,6 +79,7 @@ fun QuickSettingsComposable(
   onMinimumRatingSelected: (Double) -> Unit,
   onMinimumAudibleRatingSelected: (Double) -> Unit,
   onMetadataFilterChanged: () -> Unit,
+  onSavedFilterChanged: () -> Unit,
   onViewSettingsChanged: (LibraryViewSettings) -> Unit,
   onGroupingSelected: (LibraryGrouping) -> Unit,
   onSortingChanged: () -> Unit,
@@ -90,6 +92,7 @@ fun QuickSettingsComposable(
   val minimumRating by librarySettingsViewModel.minimumRating.collectAsState(0.0)
   val minimumAudibleRating by librarySettingsViewModel.minimumAudibleRating.collectAsState(0.0)
   val metadataFilter by librarySettingsViewModel.metadataFilter.collectAsState(MetadataFilterState())
+  val savedFilterPresets by librarySettingsViewModel.savedFilterPresets.collectAsState(emptyList())
   val availableMetadata by libraryViewModel.availableMetadata.collectAsState(emptyMap())
   val viewSettings by librarySettingsViewModel.libraryViewSettings.collectAsState()
   val grouping by librarySettingsViewModel.libraryGrouping.collectAsState(LibraryGrouping.NONE)
@@ -104,6 +107,7 @@ fun QuickSettingsComposable(
   var ratingExpanded by remember { mutableStateOf(false) }
   var audibleRatingExpanded by remember { mutableStateOf(false) }
   var metadataFilterExpanded by remember { mutableStateOf(false) }
+  var savedFiltersExpanded by remember { mutableStateOf(false) }
 
   LissenModalBottomSheet(
     containerColor = colorScheme.surface,
@@ -203,6 +207,10 @@ fun QuickSettingsComposable(
             librarySettingsViewModel.toggleMetadataValue(group, slug)
             onMetadataFilterChanged()
           },
+          onApplyTag = { group, slug ->
+            librarySettingsViewModel.applyMetadataValue(group, slug)
+            onMetadataFilterChanged()
+          },
           onGroupOperatorChanged = { group, operator ->
             librarySettingsViewModel.setMetadataGroupOperator(group, operator)
             onMetadataFilterChanged()
@@ -214,6 +222,27 @@ fun QuickSettingsComposable(
           onQueryChanged = { query ->
             if (librarySettingsViewModel.preferMetadataQuery(query)) onMetadataFilterChanged()
           },
+        )
+      }
+
+      SettingsPickerRow(
+        label = stringResource(R.string.library_quick_settings_saved_filters_title),
+        icon = Icons.Outlined.BookmarkBorder,
+        value = savedFilterPresets.size.toString(),
+        expanded = savedFiltersExpanded,
+        onClick = { savedFiltersExpanded = !savedFiltersExpanded },
+      )
+
+      AnimatedVisibility(visible = savedFiltersExpanded) {
+        SavedFilterPresetsComposable(
+          presets = savedFilterPresets,
+          onSave = { name -> librarySettingsViewModel.saveFilterPreset(name) },
+          onApply = { name ->
+            librarySettingsViewModel.applyFilterPreset(name)
+            onSavedFilterChanged()
+          },
+          onRename = { oldName, newName -> librarySettingsViewModel.renameFilterPreset(oldName, newName) },
+          onDelete = { name -> librarySettingsViewModel.deleteFilterPreset(name) },
         )
       }
 

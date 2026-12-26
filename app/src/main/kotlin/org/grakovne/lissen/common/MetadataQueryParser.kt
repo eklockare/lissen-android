@@ -75,6 +75,98 @@ object MetadataQueryParser {
     return Valid(expression)
   }
 
+  sealed interface FilterStateResult {
+    data class Invalid(
+      val error: String,
+    ) : FilterStateResult
+
+    /**
+     * Chip selections the expression stands for, plus the top-level operator. [selections] is
+     * empty for a blank query and for valid but non-chip-representable input (e.g. NOT), which
+     * stays a free-form query string.
+     */
+    data class Valid(
+      val selections: List<MetadataGroupSelection>,
+      val groupsOperator: MetadataFilterOperator,
+    ) : FilterStateResult
+  }
+
+  /**
+   * The other direction of the chip<->query sync: parses a query string back into chip selections.
+   * A term's group operator is the operator of the nearest enclosing AND/OR joining it to its
+   * sibling; the groups operator is the root operator. If one group's terms are joined by
+   * different operators (or NOT is involved), the expression is not chip-representable and
+   * [FilterStateResult.Valid] comes back with empty selections so the text itself stays the filter.
+   */
+  fun parseToFilterState(input: String): FilterStateResult =
+    when (val parsed = parse(input)) {
+      is Invalid -> {
+        FilterStateResult.Invalid(parsed.error)
+      }
+
+      is Valid -> {
+        val expression = parsed.expression
+        if (expression == null) return FilterStateResult.Valid(emptyList(), MetadataFilterOperator.AND)
+
+        val converted = convertToSelections(expression)
+        if (converted == null) {
+          FilterStateResult.Valid(emptyList(), MetadataFilterOperator.AND)
+        } else {
+          FilterStateResult.Valid(converted.second, converted.first)
+        }
+      }
+    }
+
+  private fun convertToSelections(expression: Expression): Pair<MetadataFilterOperator, List<MetadataGroupSelection>>? {
+    val rootOperator =
+      when (expression) {
+        is Expression.And -> MetadataFilterOperator.AND
+        is Expression.Or -> MetadataFilterOperator.OR
+        else -> MetadataFilterOperator.AND
+      }
+
+    // group -> (operator joining its terms, slugs); null operator means "not seen yet"
+    val perGroup = linkedMapOf<MetadataFilterGroup, Pair<MetadataFilterOperator?, MutableSet<String>>>()
+
+    fun walk(
+      expr: Expression,
+      joiner: MetadataFilterOperator?,
+    ): Boolean =
+      when (expr) {
+        is Expression.And -> {
+          walk(expr.left, MetadataFilterOperator.AND) && walk(expr.right, MetadataFilterOperator.AND)
+        }
+
+        is Expression.Or -> {
+          walk(expr.left, MetadataFilterOperator.OR) && walk(expr.right, MetadataFilterOperator.OR)
+        }
+
+        is Expression.Not -> {
+          false
+        }
+
+        is Expression.Term -> {
+          val effectiveJoiner = joiner ?: expr.group.defaultOperator
+          val entry = perGroup.getOrPut(expr.group) { effectiveJoiner to mutableSetOf() }
+          if (entry.first != effectiveJoiner) {
+            false
+          } else {
+            entry.second += expr.valueSlug
+            true
+          }
+        }
+      }
+
+    if (!walk(expression, null)) return null
+
+    val selections =
+      MetadataFilterGroup.entries.mapNotNull { group ->
+        perGroup[group]?.let { (operator, slugs) -> MetadataGroupSelection(group, slugs.toSet(), operator ?: group.defaultOperator) }
+      }
+
+    return rootOperator to selections
+  }
+
   private sealed interface Token {
     data object LeftParen : Token
 

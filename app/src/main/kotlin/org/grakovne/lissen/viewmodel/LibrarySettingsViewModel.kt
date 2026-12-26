@@ -16,6 +16,7 @@ import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.common.LibraryOrderingConfiguration
 import org.grakovne.lissen.common.MetadataFilterGroup
 import org.grakovne.lissen.common.MetadataFilterOperator
+import org.grakovne.lissen.common.MetadataFilterPreset
 import org.grakovne.lissen.common.MetadataFilterState
 import org.grakovne.lissen.common.MetadataQueryParser
 import org.grakovne.lissen.common.effectiveIn
@@ -56,6 +57,9 @@ class LibrarySettingsViewModel
 
     val metadataFilter: StateFlow<MetadataFilterState> =
       library.metadataFilterFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getMetadataFilter())
+
+    val savedFilterPresets: StateFlow<List<MetadataFilterPreset>> =
+      library.savedFilterPresetsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getSavedFilterPresets())
 
     val libraryViewSettings: StateFlow<LibraryViewSettings> =
       library.libraryViewSettingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getLibraryViewSettings())
@@ -120,6 +124,14 @@ class LibrarySettingsViewModel
       library.saveMetadataFilter(filter)
     }
 
+    /**
+     * Chip-originated changes also rewrite the query text to the serialized selection, so the
+     * query box always reflects the chips (chips and text are two views of the same state).
+     */
+    private fun preferMetadataFilterFromChips(filter: MetadataFilterState) {
+      preferMetadataFilter(filter.copy(query = filter.toQueryString()))
+    }
+
     fun toggleMetadataValue(
       group: MetadataFilterGroup,
       slug: String,
@@ -127,35 +139,101 @@ class LibrarySettingsViewModel
       val current = library.getMetadataFilter()
       val selection = current.selectionOf(group)
       val values = if (slug in selection.values) selection.values - slug else selection.values + slug
-      preferMetadataFilter(current.withSelection(group, values))
+      preferMetadataFilterFromChips(current.withSelection(group, values))
+    }
+
+    /** Applies a tag picked in the tag search: adds it to the group's selection (idempotent). */
+    fun applyMetadataValue(
+      group: MetadataFilterGroup,
+      slug: String,
+    ) {
+      preferMetadataFilterFromChips(library.getMetadataFilter().withValueAdded(group, slug))
     }
 
     fun setMetadataGroupOperator(
       group: MetadataFilterGroup,
       operator: MetadataFilterOperator,
     ) {
-      preferMetadataFilter(library.getMetadataFilter().withGroupOperator(group, operator))
+      preferMetadataFilterFromChips(library.getMetadataFilter().withGroupOperator(group, operator))
     }
 
     fun setMetadataGroupsOperator(operator: MetadataFilterOperator) {
-      preferMetadataFilter(library.getMetadataFilter().copy(groupsOperator = operator))
+      preferMetadataFilterFromChips(library.getMetadataFilter().copy(groupsOperator = operator))
     }
 
     /**
-     * Persists the query only when it parses (or is blank); returns whether it was applied.
-     * An invalid query keeps the previously stored one, so the library never hides everything by accident.
+     * Text-originated changes re-parse into the chip selections (hand edits replace the chips);
+     * the typed text is kept as the query, and it parses to exactly those selections, so the
+     * effective filter is the same either way. Returns false for invalid text, which keeps the
+     * previously stored state.
      */
     fun preferMetadataQuery(query: String): Boolean =
-      when (MetadataQueryParser.parse(query)) {
-        is MetadataQueryParser.Valid -> {
-          preferMetadataFilter(library.getMetadataFilter().copy(query = query.trim()))
+      when (val parsed = MetadataQueryParser.parseToFilterState(query)) {
+        is MetadataQueryParser.FilterStateResult.Valid -> {
+          preferMetadataFilter(
+            library.getMetadataFilter().copy(
+              groups = parsed.selections,
+              groupsOperator = parsed.groupsOperator,
+              query = query.trim(),
+            ),
+          )
           true
         }
 
-        is MetadataQueryParser.Invalid -> {
+        is MetadataQueryParser.FilterStateResult.Invalid -> {
           false
         }
       }
+
+    /**
+     * Saves the current filter setup (metadata chips + query + both min ratings) under [name].
+     * Empty names are rejected; a duplicate name overwrites the old preset. Returns whether saved.
+     */
+    fun saveFilterPreset(name: String): Boolean {
+      val trimmed = name.trim()
+      if (trimmed.isEmpty()) return false
+
+      val preset =
+        MetadataFilterPreset(
+          name = trimmed,
+          filter = library.getMetadataFilter(),
+          minimumRating = library.getMinimumRating(),
+          minimumAudibleRating = library.getMinimumAudibleRating(),
+        )
+      val presets = library.getSavedFilterPresets().filterNot { it.name == trimmed } + preset
+      Timber.d("User action: saveFilterPreset '$trimmed'")
+      library.saveSavedFilterPresets(presets)
+      return true
+    }
+
+    /** Applies a preset through the same prefs the hand-set filters use, so behavior is identical. */
+    fun applyFilterPreset(name: String) {
+      val preset = library.getSavedFilterPresets().firstOrNull { it.name == name } ?: return
+      Timber.d("User action: applyFilterPreset '${preset.name}'")
+      library.saveMetadataFilter(preset.filter)
+      library.saveMinimumRating(preset.minimumRating)
+      library.saveMinimumAudibleRating(preset.minimumAudibleRating)
+    }
+
+    fun deleteFilterPreset(name: String) {
+      Timber.d("User action: deleteFilterPreset '$name'")
+      library.saveSavedFilterPresets(library.getSavedFilterPresets().filterNot { it.name == name })
+    }
+
+    /** Returns false for empty/unchanged names and when the new name is taken by another preset. */
+    fun renameFilterPreset(
+      oldName: String,
+      newName: String,
+    ): Boolean {
+      val trimmed = newName.trim()
+      if (trimmed.isEmpty() || trimmed == oldName) return false
+
+      val presets = library.getSavedFilterPresets()
+      if (presets.none { it.name == oldName } || presets.any { it.name == trimmed }) return false
+
+      library.saveSavedFilterPresets(presets.map { if (it.name == oldName) it.copy(name = trimmed) else it })
+      return true
+    }
 
     fun preferLibraryViewSettings(settings: LibraryViewSettings) {
       Timber.d("User action: preferLibraryViewSettings $settings")

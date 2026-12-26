@@ -16,6 +16,7 @@ data class DetailedItem(
   val genres: List<String> = emptyList(),
   val moods: List<String> = emptyList(),
   val contentWarnings: List<String> = emptyList(),
+  val tags: List<String> = emptyList(),
   val publisher: String?,
   val series: List<BookSeries>,
   val playlists: List<BookPlaylist>? = null,

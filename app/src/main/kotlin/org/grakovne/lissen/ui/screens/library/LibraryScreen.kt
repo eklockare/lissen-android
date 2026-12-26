@@ -29,9 +29,9 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -153,7 +154,18 @@ fun LibraryScreen(
   val groups by libraryViewModel.groups.collectAsState()
   val libraryGrouping by settingsViewModel.libraryGrouping.collectAsState(LibraryGrouping.NONE)
 
-  val libraryListState = rememberLazyGridState()
+  // Saveable so the scroll position survives back-navigation (the entry is disposed while the
+  // player is on top) and process death; a plain rememberLazyGridState() would reset to the top.
+  val libraryListState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+
+  // Expanded group ids mirrored into saveable state, so a cold start can restore them into the
+  // (then fresh) view model. Synced below once expansionRestored is set.
+  var savedExpandedGroupIds by rememberSaveable(stateSaver = stringSetSaver) { mutableStateOf(emptySet<String>()) }
+  var expansionRestored by remember { mutableStateOf(false) }
+
+  LaunchedEffect(groups.expanded) {
+    if (expansionRestored) savedExpandedGroupIds = groups.expanded
+  }
 
   val viewSettings by settingsViewModel.libraryViewSettings.collectAsState()
   val gridEnabled = viewSettings.type == LibraryViewType.GRID
@@ -289,6 +301,15 @@ fun LibraryScreen(
 
     if (libraryChanged) {
       resetGroupExpansion()
+    }
+
+    // Cold start with a fresh view model: push the saved expanded groups back in. Skipped when the
+    // library changed, since those expansions belong to the previous library.
+    if (!expansionRestored) {
+      expansionRestored = true
+      if (libraryChanged.not() && groups.expanded.isEmpty() && savedExpandedGroupIds.isNotEmpty()) {
+        libraryViewModel.restoreGroupExpansion(savedExpandedGroupIds)
+      }
     }
 
     if (emptyContent || libraryChanged || orderingChanged || (localCacheUsing && localCacheUpdated)) {
@@ -759,6 +780,11 @@ fun LibraryScreen(
         refreshContent(showPullRefreshing = false)
         coroutineScope.launch { libraryListState.scrollToItem(0) }
       },
+      onSavedFilterChanged = {
+        resetGroupExpansion()
+        refreshContent(showPullRefreshing = false)
+        coroutineScope.launch { libraryListState.scrollToItem(0) }
+      },
       onViewSettingsChanged = { settings ->
         if (settings != viewSettings) collapseGroups(animate = false)
         settingsViewModel.preferLibraryViewSettings(settings)
@@ -776,6 +802,13 @@ fun LibraryScreen(
     )
   }
 }
+
+/** Saver for the expanded group ids, so they survive process death alongside the list scroll state. */
+internal val stringSetSaver: Saver<Set<String>, List<String>> =
+  Saver(
+    save = { it.toList() },
+    restore = { it.toSet() },
+  )
 
 internal suspend fun refreshLibraryContent(
   refreshPaging: () -> Unit,

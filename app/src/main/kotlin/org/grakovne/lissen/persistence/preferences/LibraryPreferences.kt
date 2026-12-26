@@ -1,10 +1,12 @@
 package org.grakovne.lissen.persistence.preferences
 
+import com.squareup.moshi.Types
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import org.grakovne.lissen.common.EpisodeOrderingConfiguration
 import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.common.LibraryOrderingConfiguration
+import org.grakovne.lissen.common.MetadataFilterPreset
 import org.grakovne.lissen.common.MetadataFilterState
 import org.grakovne.lissen.common.moshi
 import org.grakovne.lissen.domain.Library
@@ -28,6 +30,8 @@ class LibraryPreferences
     val minimumAudibleRatingFlow: Flow<Double> = store.asFlow(KEY_MINIMUM_AUDIBLE_RATING, ::getMinimumAudibleRating)
 
     val metadataFilterFlow: Flow<MetadataFilterState> = store.asFlow(KEY_METADATA_FILTER, ::getMetadataFilter)
+
+    val savedFilterPresetsFlow: Flow<List<MetadataFilterPreset>> = store.asFlow(KEY_SAVED_FILTER_PRESETS, ::getSavedFilterPresets)
 
     val libraryViewSettingsFlow: Flow<LibraryViewSettings> = store.asFlow(KEY_LIBRARY_VIEW_SETTINGS, ::getLibraryViewSettings)
 
@@ -108,6 +112,14 @@ class LibraryPreferences
 
     fun saveMetadataFilter(filter: MetadataFilterState) = store.putString(KEY_METADATA_FILTER, metadataFilterAdapter.toJson(filter))
 
+    fun getSavedFilterPresets(): List<MetadataFilterPreset> {
+      val json = store.getString(KEY_SAVED_FILTER_PRESETS) ?: return emptyList()
+      return runCatching { savedFilterPresetsAdapter.fromJson(json) }.getOrNull() ?: emptyList()
+    }
+
+    fun saveSavedFilterPresets(presets: List<MetadataFilterPreset>) =
+      store.putString(KEY_SAVED_FILTER_PRESETS, savedFilterPresetsAdapter.toJson(presets))
+
     fun getLibraryViewSettings(): LibraryViewSettings {
       val json = store.getString(KEY_LIBRARY_VIEW_SETTINGS) ?: return LibraryViewSettings()
       return runCatching { libraryViewSettingsAdapter.fromJson(json) }.getOrNull() ?: LibraryViewSettings()
@@ -170,6 +182,7 @@ class LibraryPreferences
       private const val KEY_MINIMUM_RATING = "minimum_rating"
       private const val KEY_MINIMUM_AUDIBLE_RATING = "minimum_audible_rating"
       private const val KEY_METADATA_FILTER = "metadata_filter"
+      private const val KEY_SAVED_FILTER_PRESETS = "saved_filter_presets"
       private const val KEY_LIBRARY_VIEW_SETTINGS = "library_view_settings"
       private const val KEY_LEGACY_LIBRARY_GROUPING = "library_grouping"
       private const val KEY_LIBRARY_GROUPINGS = "library_groupings"
@@ -179,5 +192,7 @@ class LibraryPreferences
       private val libraryGroupingAdapter = moshi.adapter(LibraryGrouping::class.java)
       private val libraryViewSettingsAdapter = moshi.adapter(LibraryViewSettings::class.java)
       private val metadataFilterAdapter = moshi.adapter(MetadataFilterState::class.java)
+      private val savedFilterPresetsAdapter =
+        moshi.adapter<List<MetadataFilterPreset>>(Types.newParameterizedType(List::class.java, MetadataFilterPreset::class.java))
     }
   }

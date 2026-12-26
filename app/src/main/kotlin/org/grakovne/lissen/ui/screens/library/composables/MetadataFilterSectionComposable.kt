@@ -31,12 +31,14 @@ import org.grakovne.lissen.common.MetadataFilterGroup
 import org.grakovne.lissen.common.MetadataFilterOperator
 import org.grakovne.lissen.common.MetadataFilterState
 import org.grakovne.lissen.common.MetadataQueryParser
+import org.grakovne.lissen.common.MetadataTagSearch
 import org.grakovne.lissen.common.MetadataTagValue
 
 /**
- * The metadata filter editor inside the library quick-settings sheet: one multi-select chip group per
- * tag kind (Mood / Genre / Content warning) with its own AND/OR operator, a global AND/OR combining
- * the groups, and a free-text query box that is ANDed with the chip selection.
+ * The metadata filter editor inside the library quick-settings sheet: a tag search across all
+ * categories, one multi-select chip group per tag kind (Mood / Genre / Content warning / Tags)
+ * with its own AND/OR operator, a global AND/OR combining the groups, and a free-text query box
+ * that is ANDed with the chip selection.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -44,6 +46,7 @@ fun MetadataFilterSectionComposable(
   filter: MetadataFilterState,
   available: Map<MetadataFilterGroup, List<MetadataTagValue>>,
   onToggleValue: (MetadataFilterGroup, String) -> Unit,
+  onApplyTag: (MetadataFilterGroup, String) -> Unit,
   onGroupOperatorChanged: (MetadataFilterGroup, MetadataFilterOperator) -> Unit,
   onGroupsOperatorChanged: (MetadataFilterOperator) -> Unit,
   onQueryChanged: (String) -> Unit,
@@ -51,6 +54,7 @@ fun MetadataFilterSectionComposable(
 ) {
   var queryText by remember(filter.query) { mutableStateOf(filter.query) }
   var queryError by remember { mutableStateOf<String?>(null) }
+  var tagSearchText by remember { mutableStateOf("") }
 
   // External changes (e.g. another sheet instance) reset the box; while typing an invalid query
   // nothing is persisted, so filter.query stays unchanged and this does not fire.
@@ -77,6 +81,50 @@ fun MetadataFilterSectionComposable(
   Column(
     modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
   ) {
+    OutlinedTextField(
+      value = tagSearchText,
+      onValueChange = { tagSearchText = it },
+      label = { Text(stringResource(R.string.library_metadata_filter_search_tags)) },
+      singleLine = true,
+      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+      modifier = Modifier.fillMaxWidth(),
+    )
+
+    val tagSearchResults = MetadataTagSearch.search(tagSearchText, available)
+
+    if (tagSearchText.isNotBlank()) {
+      if (tagSearchResults.isEmpty()) {
+        Text(
+          text = stringResource(R.string.library_metadata_filter_search_no_matches),
+          style = typography.bodySmall,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+      } else {
+        tagSearchResults.forEach { (group, matches) ->
+          Text(
+            text = group.displayName(),
+            style = typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          ) {
+            matches.forEach { tag ->
+              FilterChip(
+                selected = tag.slug in filter.selectionOf(group).values,
+                onClick = { onApplyTag(group, tag.slug) },
+                label = { Text(tag.label) },
+              )
+            }
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
     OperatorPickerRow(
       label = stringResource(R.string.library_metadata_filter_combine_groups),
       selected = filter.groupsOperator,
@@ -179,4 +227,5 @@ private fun MetadataFilterGroup.displayName(): String =
     MetadataFilterGroup.MOOD -> stringResource(R.string.library_metadata_filter_mood)
     MetadataFilterGroup.GENRE -> stringResource(R.string.library_metadata_filter_genre)
     MetadataFilterGroup.CONTENT_WARNING -> stringResource(R.string.library_metadata_filter_content_warning)
+    MetadataFilterGroup.TAGS -> stringResource(R.string.library_metadata_filter_tags)
   }

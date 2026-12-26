@@ -85,8 +85,21 @@
     <string name="library_metadata_filter_mood">Mood</string>
     <string name="library_metadata_filter_genre">Genre</string>
     <string name="library_metadata_filter_content_warning">Content warning</string>
+    <string name="library_metadata_filter_tags">Tags</string>
+    <string name="library_metadata_filter_search_tags">Search tags</string>
+    <string name="library_metadata_filter_search_no_matches">No matching tags</string>
     <string name="library_metadata_filter_query_label">Query</string>
-    <string name="library_metadata_filter_query_hint">mood=sad AND (genre=fiction OR genre=mystery) — ANDed with the selected chips</string>
+    <string name="library_quick_settings_saved_filters_title">Saved filters</string>
+    <string name="library_saved_filters_name_hint">Preset name</string>
+    <string name="library_saved_filters_save">Save</string>
+    <string name="library_saved_filters_empty_name">Enter a name first</string>
+    <string name="library_saved_filters_empty">No saved filters yet</string>
+    <string name="library_saved_filters_rename">Rename</string>
+    <string name="library_saved_filters_delete">Delete</string>
+    <string name="library_saved_filters_rename_title">Rename preset</string>
+    <string name="library_saved_filters_name_taken">A preset with that name exists</string>
+    <string name="library_saved_filters_more_options">More options</string>
+    <string name="library_metadata_filter_query_hint">mood=sad AND (genre=fiction OR genre=mystery) — stays in sync with the selected chips</string>
     <string name="library_metadata_filter_query_error">Invalid query: %1$s</string>
     <string name="library_metadata_filter_no_values">No tags in the loaded books</string>
     <string name="the_library_is_empty">The library is empty</string>

@@ -25,6 +25,7 @@ class LibrarySearchItemsConverter
             genres = it.media.metadata.genres ?: emptyList(),
             moods = it.media.metadata.moods ?: emptyList(),
             contentWarnings = it.media.metadata.contentWarnings ?: emptyList(),
+            tags = it.media.metadata.tags ?: emptyList(),
           )
         }
   }

@@ -13,6 +13,7 @@ enum class MetadataFilterGroup(
   MOOD(setOf("mood"), MetadataFilterOperator.AND),
   GENRE(setOf("genre"), MetadataFilterOperator.OR),
   CONTENT_WARNING(setOf("cw", "contentwarning"), MetadataFilterOperator.OR),
+  TAGS(setOf("tag", "tags"), MetadataFilterOperator.OR),
   ;
 
   companion object {
@@ -38,6 +39,7 @@ fun Book.tagsOf(group: MetadataFilterGroup): List<String> =
     MetadataFilterGroup.MOOD -> moods
     MetadataFilterGroup.GENRE -> genres
     MetadataFilterGroup.CONTENT_WARNING -> contentWarnings
+    MetadataFilterGroup.TAGS -> tags
   }
 
 /** A slug (identity) plus the label shown on the chip, first seen wins. */
@@ -77,17 +79,60 @@ data class MetadataFilterState(
   fun selectionOf(group: MetadataFilterGroup): MetadataGroupSelection =
     groups.firstOrNull { it.group == group } ?: MetadataGroupSelection(group, emptySet(), group.defaultOperator)
 
+  /** All groups, including ones missing from [groups] (e.g. TAGS in states persisted before it existed). */
+  fun selections(): List<MetadataGroupSelection> = MetadataFilterGroup.entries.map { selectionOf(it) }
+
+  private fun withSelectionEntry(selection: MetadataGroupSelection): MetadataFilterState {
+    val updated = groups.map { if (it.group == selection.group) selection else it }
+    return copy(groups = if (updated.any { it.group == selection.group }) updated else updated + selection)
+  }
+
   fun withSelection(
     group: MetadataFilterGroup,
     values: Set<String>,
-  ): MetadataFilterState = copy(groups = groups.map { if (it.group == group) it.copy(values = values) else it })
+  ): MetadataFilterState = withSelectionEntry(selectionOf(group).copy(values = values))
+
+  /** Adds [slug] to the group's selection if absent; used when a tag-search chip is tapped. */
+  fun withValueAdded(
+    group: MetadataFilterGroup,
+    slug: String,
+  ): MetadataFilterState = withSelection(group, selectionOf(group).values + slug)
 
   fun withGroupOperator(
     group: MetadataFilterGroup,
     operator: MetadataFilterOperator,
-  ): MetadataFilterState = copy(groups = groups.map { if (it.group == group) it.copy(operator = operator) else it })
+  ): MetadataFilterState = withSelectionEntry(selectionOf(group).copy(operator = operator))
 
-  fun isEmpty(): Boolean = groups.all { it.values.isEmpty() } && query.isBlank()
+  fun isEmpty(): Boolean = selections().all { it.values.isEmpty() } && query.isBlank()
+
+  /**
+   * Serializes the chip selections into the equivalent query expression, e.g.
+   * `mood=sad AND mood=tense AND (genre=fiction OR genre=mystery)` (groups combined with
+   * [groupsOperator], each group with its own operator). OR-groups with several values are
+   * parenthesized, and AND-groups combined via a top-level OR are parenthesized too, so the
+   * result re-parses (via [MetadataQueryParser.parseToFilterState]) into exactly these selections.
+   */
+  fun toQueryString(): String {
+    val parts =
+      selections()
+        .filter { it.values.isNotEmpty() }
+        .map { selection ->
+          val property = selection.group.propertyNames.first()
+          val terms = selection.values.map { "$property=$it" }.sorted()
+          when {
+            terms.size == 1 -> terms.single()
+            selection.operator == MetadataFilterOperator.AND -> terms.joinToString(" AND ")
+            else -> terms.joinToString(" OR ", prefix = "(", postfix = ")")
+          }
+        }
+
+    return when {
+      parts.isEmpty() -> ""
+      parts.size == 1 -> parts.single()
+      groupsOperator == MetadataFilterOperator.AND -> parts.joinToString(" AND ")
+      else -> parts.joinToString(" OR ") { part -> if (" AND " in part) "($part)" else part }
+    }
+  }
 
   /**
    * Chip groups combine with [groupsOperator]; the query (when it parses) is ANDed on top.
@@ -98,7 +143,7 @@ data class MetadataFilterState(
 
   /** Parses the query once and returns the predicate used to filter a whole list of books. */
   fun compiledPredicate(): (Book) -> Boolean {
-    val activeGroups = groups.filter { it.values.isNotEmpty() }
+    val activeGroups = selections().filter { it.values.isNotEmpty() }
 
     val trimmedQuery = query.trim()
     val queryExpression =

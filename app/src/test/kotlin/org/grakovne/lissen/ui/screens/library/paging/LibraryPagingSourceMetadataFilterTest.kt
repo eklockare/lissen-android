@@ -44,7 +44,18 @@ class LibraryPagingSourceMetadataFilterTest {
     moods: List<String> = emptyList(),
     genres: List<String> = emptyList(),
     cws: List<String> = emptyList(),
-  ) = Book(id = id, subtitle = null, series = null, title = id, author = null, moods = moods, genres = genres, contentWarnings = cws)
+    tags: List<String> = emptyList(),
+  ) = Book(
+    id = id,
+    subtitle = null,
+    series = null,
+    title = id,
+    author = null,
+    moods = moods,
+    genres = genres,
+    contentWarnings = cws,
+    tags = tags,
+  )
 
   private fun filter(
     moods: Set<String> = emptySet(),
@@ -181,6 +192,20 @@ class LibraryPagingSourceMetadataFilterTest {
     }
 
   @Test
+  fun `tags group filters on plain abs tags`() =
+    runTest {
+      val books =
+        listOf(
+          book("tagged", tags = listOf("Classic")),
+          book("untagged"),
+        )
+
+      val result = loadWith(MetadataFilterState().withValueAdded(MetadataFilterGroup.TAGS, "classic"), books)
+
+      assertEquals(listOf("tagged"), ids(result))
+    }
+
+  @Test
   fun `loaded metadata union is reported for the filter chips`() =
     runTest {
       var reported: Map<MetadataFilterGroup, List<MetadataTagValue>> = emptyMap()
@@ -188,7 +213,7 @@ class LibraryPagingSourceMetadataFilterTest {
       val books =
         listOf(
           book("b1", moods = listOf("Sad"), genres = listOf("Fiction")),
-          book("b2", moods = listOf("Happy"), genres = listOf("Science Fiction"), cws = listOf("Violence")),
+          book("b2", moods = listOf("Happy"), genres = listOf("Science Fiction"), cws = listOf("Violence"), tags = listOf("classic")),
         )
 
       loadWith(MetadataFilterState(), books) { reported = it }
@@ -202,5 +227,6 @@ class LibraryPagingSourceMetadataFilterTest {
         reported[MetadataFilterGroup.GENRE],
       )
       assertEquals(listOf(MetadataTagValue("violence", "Violence")), reported[MetadataFilterGroup.CONTENT_WARNING])
+      assertEquals(listOf(MetadataTagValue("classic", "classic")), reported[MetadataFilterGroup.TAGS])
     }
 }
