@@ -2,7 +2,6 @@
 
 package org.grakovne.lissen.ui.adaptive.tv
 
-
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize

@@ -2,7 +2,6 @@
 
 package org.grakovne.lissen.ui.adaptive.tv.library
 
-
 import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
