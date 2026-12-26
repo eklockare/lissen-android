@@ -334,7 +334,7 @@ fun LibraryScreen(
 
   val libraryTitle = remember(preferredLibrary) { provideLibraryTitle() }
   val availableTags by libraryViewModel.availableTags.collectAsState()
-  val selectedTag by libraryViewModel.selectedTag.collectAsState()
+  val selectedTag by libraryViewModel.selectedTag.collectAsState(null)
 
   val recentVisible by remember { derivedStateOf { isRecentVisible() } }
 
