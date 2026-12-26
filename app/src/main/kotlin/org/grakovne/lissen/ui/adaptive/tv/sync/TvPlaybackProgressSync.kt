@@ -1,10 +1,11 @@
 package org.grakovne.lissen.ui.adaptive.tv.sync
 
+@file:Suppress("UnsafeOptInUsageError")
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -26,7 +27,6 @@ import javax.inject.Singleton
  *
  * [install] is called from the TV navigation graph, so it is never active on a phone.
  */
-@UnstableApi
 @Singleton
 class TvPlaybackProgressSync
   @Inject
@@ -59,11 +59,9 @@ class TvPlaybackProgressSync
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface TvPlaybackProgressSyncEntryPoint {
-  @UnstableApi
-  fun tvPlaybackProgressSync(): TvPlaybackProgressSync
+    fun tvPlaybackProgressSync(): TvPlaybackProgressSync
 }
 
-@UnstableApi
 @Composable
 @ReadOnlyComposable
 fun tvPlaybackProgressSync(): TvPlaybackProgressSync =

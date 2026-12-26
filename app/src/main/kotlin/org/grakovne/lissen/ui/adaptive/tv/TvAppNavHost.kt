@@ -1,5 +1,7 @@
 package org.grakovne.lissen.ui.adaptive.tv
 
+@file:Suppress("UnsafeOptInUsageError")
+
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -65,7 +66,6 @@ import org.grakovne.lissen.ui.screens.settings.advanced.cache.CachedItemsSetting
  * like the phone graph. Destinations start out on the phone composables and are replaced by
  * Tv* screens one at a time.
  */
-@UnstableApi
 @Composable
 fun TvAppNavHost(
   navController: NavHostController,
