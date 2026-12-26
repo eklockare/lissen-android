@@ -405,6 +405,8 @@
     <string name="hardcover_tags_title">Genres, Moods &amp; Tags</string>
     <string name="hardcover_tags_hint">Comma-separated tags</string>
     <string name="hardcover_error_action_failed">The server could not apply this change</string>
+    <string name="hardcover_community_ratings">Ratings %1$s</string>
+    <string name="hardcover_community_average">Average %1$.1f</string>
     <string name="library_screen_download_all">Download all</string>
     <string name="library_screen_preferences_menu_item">Preferences</string>
     <string name="player_screen_chapter_list_navigation_items">Items</string>

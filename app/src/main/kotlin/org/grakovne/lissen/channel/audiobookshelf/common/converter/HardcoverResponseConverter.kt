@@ -23,6 +23,8 @@ class HardcoverResponseConverter
         cover = response.cover,
         status = HardcoverStatus.fromWire(response.status),
         rating = response.rating?.coerceIn(1, 5),
+        hcRating = response.hcRating?.coerceIn(0f, 5f),
+        hcRatingsCount = response.hcRatingsCount ?: 0,
         review = response.review,
         privacy = HardcoverPrivacy.fromWire(response.privacy),
         datesRead = response.datesRead.orEmpty().map { it.toDomain() },

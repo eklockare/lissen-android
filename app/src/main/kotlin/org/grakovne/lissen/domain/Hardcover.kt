@@ -56,6 +56,10 @@ data class HardcoverBookState(
   val cover: String?,
   val status: HardcoverStatus?,
   val rating: Int?,
+  /** Hardcover community average for the book (0-5), null when the book has no ratings. */
+  val hcRating: Float?,
+  /** Number of Hardcover ratings behind [hcRating]; 0 when unknown. */
+  val hcRatingsCount: Int,
   val review: String?,
   val privacy: HardcoverPrivacy?,
   val datesRead: List<HardcoverReadDate>,

@@ -14,6 +14,8 @@ data class HardcoverUserBookResponse(
   @Json(name = "status_id") val statusId: Int? = null,
   val status: String? = null,
   val rating: Int? = null,
+  @Json(name = "hc_rating") val hcRating: Float? = null,
+  @Json(name = "hc_ratings_count") val hcRatingsCount: Int? = null,
   val review: String? = null,
   val privacy: String? = null,
   @Json(name = "dates_read") val datesRead: List<HardcoverReadDateResponse>? = null,

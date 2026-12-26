@@ -76,6 +76,56 @@ class HardcoverResponseConverterTest {
   }
 
   @Test
+  fun `community rating fields convert when present`() {
+    val state =
+      converter.apply(
+        HardcoverUserBookResponse(hcId = "hc-4", hcRating = 4.3f, hcRatingsCount = 2460),
+      )
+
+    assertEquals(4.3f, state.hcRating)
+    assertEquals(2460, state.hcRatingsCount)
+  }
+
+  @Test
+  fun `missing community rating fields become null and zero`() {
+    val state = converter.apply(HardcoverUserBookResponse(hcId = "hc-5"))
+
+    assertNull(state.hcRating)
+    assertEquals(0, state.hcRatingsCount)
+  }
+
+  @Test
+  fun `zero ratings count stays zero so the ui can hide the row`() {
+    val state =
+      converter.apply(
+        HardcoverUserBookResponse(hcId = "hc-6", hcRating = null, hcRatingsCount = 0),
+      )
+
+    assertNull(state.hcRating)
+    assertEquals(0, state.hcRatingsCount)
+  }
+
+  @Test
+  fun `out of range community rating is coerced into 0-5`() {
+    assertEquals(5f, converter.apply(HardcoverUserBookResponse(hcId = "a", hcRating = 9.9f)).hcRating)
+    assertEquals(0f, converter.apply(HardcoverUserBookResponse(hcId = "b", hcRating = -0.5f)).hcRating)
+  }
+
+  @Test
+  fun `snake_case community rating json parses into the response model`() {
+    val moshi = Moshi.Builder().build()
+    val adapter = moshi.adapter(HardcoverUserBookResponse::class.java)
+    val response =
+      adapter.fromJson(
+        """{"hc_id":"hc-7","hc_rating":4.25,"hc_ratings_count":123}""",
+      )!!
+
+    val state = converter.apply(response)
+    assertEquals(4.25f, state.hcRating)
+    assertEquals(123, state.hcRatingsCount)
+  }
+
+  @Test
   fun `out of range rating is coerced into 1-5`() {
     assertEquals(5, converter.apply(HardcoverUserBookResponse(hcId = "a", rating = 9)).rating)
     assertEquals(1, converter.apply(HardcoverUserBookResponse(hcId = "b", rating = 0)).rating)

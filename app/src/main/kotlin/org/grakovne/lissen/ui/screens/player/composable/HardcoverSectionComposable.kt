@@ -62,6 +62,7 @@ import org.grakovne.lissen.domain.HardcoverPrivacy
 import org.grakovne.lissen.domain.HardcoverReadDate
 import org.grakovne.lissen.domain.HardcoverStatus
 import org.grakovne.lissen.viewmodel.HardcoverViewModel
+import java.text.NumberFormat
 
 /**
  * The Hardcover section of the book details sheet, styled like the Hardcover app's book menu:
@@ -113,6 +114,12 @@ private fun HardcoverSection(
       color = colorScheme.onSurface,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
+
+    // Hardcover community rating, like the Hardcover app's book page: hidden without ratings
+    if (book.hcRating != null && book.hcRatingsCount > 0) {
+      HardcoverCommunityRatingRow(rating = book.hcRating, count = book.hcRatingsCount)
+      HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp).alpha(0.2f))
+    }
 
     HardcoverStatus.entries.forEach { status ->
       HardcoverRow(
@@ -319,6 +326,44 @@ private fun HardcoverSection(
           }
         onAction(action)
       },
+    )
+  }
+}
+
+/** "Ratings 2,460   Average 4.3 ★" — the Hardcover community rating, styled like the other rating rows. */
+@Composable
+private fun HardcoverCommunityRatingRow(
+  rating: Float,
+  count: Int,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Icon(
+      imageVector = Icons.Filled.Star,
+      contentDescription = null,
+      modifier = Modifier.size(20.dp),
+      tint = colorScheme.primary,
+    )
+    Spacer(modifier = Modifier.width(12.dp))
+    Text(
+      text = stringResource(R.string.hardcover_community_ratings, NumberFormat.getIntegerInstance().format(count)),
+      style = typography.bodyLarge,
+      color = colorScheme.onSurface,
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = stringResource(R.string.hardcover_community_average, rating),
+      style = typography.bodyLarge,
+      color = colorScheme.onSurface,
+    )
+    Spacer(modifier = Modifier.width(4.dp))
+    Icon(
+      imageVector = Icons.Filled.Star,
+      contentDescription = null,
+      modifier = Modifier.size(16.dp),
+      tint = colorScheme.primary,
     )
   }
 }
