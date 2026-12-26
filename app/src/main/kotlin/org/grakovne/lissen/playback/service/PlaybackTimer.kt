@@ -4,7 +4,6 @@ import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.Player
 import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.TimerOption
@@ -20,11 +19,11 @@ class PlaybackTimer
   constructor(
     private val playbackEventBus: PlaybackEventBus,
     private val activePlayer: ActivePlayer,
+  ) {
     // the renderer while casting
     private val exoPlayer: Player
       get() = activePlayer.current
 
-  ) {
     private var option: TimerOption? = null
     private var timer: Countdown? = null
     private var boundariesPassed = 0
