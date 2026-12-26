@@ -188,6 +188,8 @@ class PlaybackSynchronizationService
       syncState.update { it.cancel() }
     }
 
+    suspend fun forceSync() = withContext(Dispatchers.Main) { runSync() }
+
     private fun handleSyncEvent() {
       serviceScope.launch { runSync() }
 
