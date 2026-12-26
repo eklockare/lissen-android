@@ -27,4 +27,5 @@ data class Book(
   val author: String?,
   val serverRating: ServerRating? = null,
   val audibleRating: AudibleRating? = null,
+  val tags: List<String> = emptyList(),
 )

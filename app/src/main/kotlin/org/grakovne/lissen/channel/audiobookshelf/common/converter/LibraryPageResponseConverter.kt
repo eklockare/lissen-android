@@ -69,6 +69,7 @@ class LibraryPageResponseConverter
         author = media.metadata.authorName,
         serverRating = serverRating,
         audibleRating = audibleRating,
+        tags = media.tags ?: emptyList(),
       )
     }
   }

@@ -135,6 +135,12 @@ fun AppNavHost(
         )
       }
 
+      composable(route = "download_all") {
+        org.grakovne.lissen.ui.screens.library.DownloadAllScreen(
+          onBack = { navigationService.goBack() },
+        )
+      }
+
       composable(
         route = ROUTE_PLAYER_PATTERN,
         arguments =

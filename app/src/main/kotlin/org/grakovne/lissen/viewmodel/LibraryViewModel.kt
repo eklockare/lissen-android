@@ -7,6 +7,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.grakovne.lissen.common.sortedBySeriesPosition
@@ -47,6 +49,11 @@ class LibraryViewModel
 
     private val _recentBookUpdating = MutableStateFlow(false)
     val recentBookUpdating: StateFlow<Boolean> = _recentBookUpdating.asStateFlow()
+
+    private val _availableTags = MutableStateFlow<List<String>>(emptyList())
+    val availableTags: StateFlow<List<String>> = _availableTags.asStateFlow()
+
+    val selectedTag: StateFlow<String?> = preferences.selectedTagFlow
 
     private val _searchRequested = MutableStateFlow(false)
     val searchRequested: StateFlow<Boolean> = _searchRequested.asStateFlow()
@@ -108,6 +115,22 @@ class LibraryViewModel
           source
         },
       ).flow.cachedIn(viewModelScope)
+    }
+
+    fun fetchAvailableTags() {
+      val libraryId = preferences.getPreferredLibrary()?.id ?: return
+      viewModelScope.launch {
+        val tags =
+          withContext(Dispatchers.IO) {
+            mediaChannel.fetchAvailableTags(libraryId)
+          }
+        _availableTags.value = tags.sorted()
+      }
+    }
+
+    fun selectTag(tag: String?) {
+      Timber.d("User action: selectTag $tag")
+      preferences.saveSelectedTag(tag)
     }
 
     fun requestSearch() {

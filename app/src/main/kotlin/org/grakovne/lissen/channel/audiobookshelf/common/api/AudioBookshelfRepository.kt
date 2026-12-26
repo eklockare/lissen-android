@@ -16,6 +16,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.Bookmark
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.ServerStatusResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.FilterDataResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.LocalSessionSyncRequest
@@ -56,6 +57,10 @@ class AudioBookshelfRepository
     private val audioBookShelfApiService: AudioBookShelfApiService,
   ) {
     suspend fun provideHttpClient(): OkHttpClient? = audioBookShelfApiService.provideHttpClient()
+
+    suspend fun fetchFilterData(libraryId: String): OperationResult<FilterDataResponse> =
+      audioBookShelfApiService
+        .makeRequest { it.fetchFilterData(libraryId = libraryId) }
 
     suspend fun fetchLibraries(): OperationResult<LibrariesResponse> =
       audioBookShelfApiService
