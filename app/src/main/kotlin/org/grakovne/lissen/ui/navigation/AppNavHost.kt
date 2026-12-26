@@ -22,6 +22,9 @@ import coil3.ImageLoader
 import org.grakovne.lissen.common.NetworkService
 import org.grakovne.lissen.persistence.preferences.PlaybackPreferences
 import org.grakovne.lissen.persistence.preferences.SessionPreferences
+import org.grakovne.lissen.ui.adaptive.DeviceClass
+import org.grakovne.lissen.ui.adaptive.deviceClass
+import org.grakovne.lissen.ui.adaptive.tv.TvAppNavHost
 import org.grakovne.lissen.ui.screens.library.LibraryScreen
 import org.grakovne.lissen.ui.screens.login.LoginScreen
 import org.grakovne.lissen.ui.screens.player.PlayerScreen
@@ -65,6 +68,19 @@ fun AppNavHost(
   imageLoader: ImageLoader,
   appLaunchAction: AppLaunchAction,
 ) {
+  if (deviceClass() == DeviceClass.TELEVISION) {
+    TvAppNavHost(
+      navController = navController,
+      playbackPreferences = playbackPreferences,
+      sessionPreferences = sessionPreferences,
+      networkService = networkService,
+      navigationService = navigationService,
+      imageLoader = imageLoader,
+      appLaunchAction = appLaunchAction,
+    )
+    return
+  }
+
   val startDestination =
     remember {
       val book = playbackPreferences.getLastPlayingItem()
@@ -132,6 +148,12 @@ fun AppNavHost(
           imageLoader = imageLoader,
           networkService = networkService,
           linkedSearchToken = linkedSearchToken,
+        )
+      }
+
+      composable(route = "download_all") {
+        org.grakovne.lissen.ui.screens.library.DownloadAllScreen(
+          onBack = { navigationService.goBack() },
         )
       }
 

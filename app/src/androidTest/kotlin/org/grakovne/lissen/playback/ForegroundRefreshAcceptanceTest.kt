@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.MediaProgress
@@ -63,7 +64,7 @@ class ForegroundRefreshAcceptanceTest : RealPlayerTest() {
     val sessionPreferences = mockk<SessionPreferences>()
     every { sessionPreferences.getDeviceId() } returns "device"
 
-    foregroundSync = PlaybackSynchronizationService(player, mediaProvider, sessionPreferences, syncState)
+    foregroundSync = PlaybackSynchronizationService(ActivePlayer(player), mediaProvider, sessionPreferences, syncState)
   }
 
   @Test

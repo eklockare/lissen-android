@@ -78,6 +78,7 @@
     <string name="playing_item_details_publisher">Éditeur</string>
     <string name="playing_item_details_year">Année</string>
     <string name="color_scheme_black">Noir</string>
+    <string name="playing_item_details_series">Série</string>
     <string name="notification_content_caching_error_title">La mise en cache a échoué</string>
     <string name="notification_content_caching_error_description">Quelques fichiers n\'ont pas été enregistrés</string>
     <string name="playing_item_details_narrator">Narrateur</string>
@@ -173,8 +174,7 @@
     <string name="settings_screen_client_cert_title">Certificat client</string>
     <string name="settings_screen_client_cert_hint">Utiliser un certificat client pour mTLS</string>
     <string name="settings_screen_client_cert_empty_state_title">Aucun certificat client n\'a été sélectionné</string>
-    `<string name="settings_screen_client_cert_install_help_description">Importez le fichier de certificat via la section « Sécurité » ou « VPN » dans les paramètres système de votre appareil</string>`
-    <string name="a11y_back">Retour</string>
+<string name="settings_screen_client_cert_install_help_description">Importez le fichier de certificat via la section « Sécurité » ou « VPN » dans les paramètres système de votre appareil</string>    <string name="a11y_back">Retour</string>
     <string name="a11y_menu">Menu</string>
     <string name="a11y_search">Rechercher</string>
     <string name="a11y_clear">Effacer</string>

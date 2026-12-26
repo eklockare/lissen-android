@@ -72,7 +72,7 @@ class LibraryPageResponseConverter
         genres = media.metadata.genres ?: emptyList(),
         moods = media.metadata.moods ?: emptyList(),
         contentWarnings = media.metadata.contentWarnings ?: emptyList(),
-        tags = media.metadata.tags ?: emptyList(),
+        tags = media.metadata.tags ?: media.tags ?: emptyList(),
       )
     }
   }

@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.domain.RewindOnPauseSettings
 import org.grakovne.lissen.persistence.preferences.PlaybackPreferences
 import org.grakovne.lissen.playback.PlaybackFixtures.podcast
@@ -63,7 +64,7 @@ class RewindOnPauseServiceTest {
     every { playbackTimer.isChaptersTimerExpiring } answers { episodeTimerExpiring }
 
     syncState.update { it.start(book) }
-    RewindOnPauseService(player, preferences, autoSkipPreferences, syncState, playbackTimer).onCreate()
+    RewindOnPauseService(ActivePlayer(player), preferences, autoSkipPreferences, syncState, playbackTimer).onCreate()
   }
 
   @Nested

@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.test.platform.app.InstrumentationRegistry
 import io.mockk.mockk
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.domain.BookFile
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.PlayingChapter
@@ -49,6 +50,7 @@ abstract class RealPlayerTest {
   protected val autoSkipPreferences = AutoSkipPreferences(SecurePreferenceStore(context))
 
   protected lateinit var player: ExoPlayer
+  protected lateinit var activePlayer: ActivePlayer
   protected lateinit var timer: PlaybackTimer
 
   // an id per test: the services of the earlier tests are never stopped, so they stay quiet on another item
@@ -81,8 +83,9 @@ abstract class RealPlayerTest {
           }
         },
       )
-      timer = PlaybackTimer(PlaybackEventBus(), player)
-      AutoSkipService(player, autoSkipPreferences, syncState, timer, synchronization, steps).onCreate()
+      activePlayer = ActivePlayer(player)
+      timer = PlaybackTimer(PlaybackEventBus(), activePlayer)
+      AutoSkipService(activePlayer, autoSkipPreferences, syncState, timer, synchronization, steps).onCreate()
       attachServices()
 
       // in the order the playback service does it

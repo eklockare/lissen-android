@@ -36,7 +36,7 @@ class RewindOnPauseAcceptanceTest : RealPlayerTest() {
     every { playbackPreferences.getRewindOnPause() } returns RewindOnPauseSettings(enabled = true, seconds = 2)
 
     RewindOnPauseService(
-      player = player,
+      activePlayer = activePlayer,
       preferences = playbackPreferences,
       autoSkipPreferences = autoSkipPreferences,
       syncState = syncState,

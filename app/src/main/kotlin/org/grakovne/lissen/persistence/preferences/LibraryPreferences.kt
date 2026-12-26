@@ -25,6 +25,8 @@ class LibraryPreferences
       store.asFlow(KEY_PREFERRED_LIBRARY_TYPE, ::getPreferredLibraryType)
     val hideCompletedFlow: Flow<Boolean> = store.asFlow(KEY_HIDE_COMPLETED, ::getHideCompleted)
 
+    val selectedTagFlow: Flow<String?> = store.asFlow(KEY_SELECTED_TAG, ::getSelectedTag)
+
     val minimumRatingFlow: Flow<Double> = store.asFlow(KEY_MINIMUM_RATING, ::getMinimumRating)
 
     val minimumAudibleRatingFlow: Flow<Double> = store.asFlow(KEY_MINIMUM_AUDIBLE_RATING, ::getMinimumAudibleRating)
@@ -63,6 +65,15 @@ class LibraryPreferences
     }
 
     fun activeLibraryId(): String? = store.getString(KEY_PREFERRED_LIBRARY_ID)
+
+    fun getSelectedTag(): String? = store.getString(KEY_SELECTED_TAG)
+
+    fun saveSelectedTag(tag: String?) {
+      when (tag) {
+        null -> store.remove(KEY_SELECTED_TAG)
+        else -> store.putString(KEY_SELECTED_TAG, tag)
+      }
+    }
 
     fun saveLibraryOrdering(configuration: LibraryOrderingConfiguration) {
       val adapter = moshi.adapter(LibraryOrderingConfiguration::class.java)
@@ -179,6 +190,7 @@ class LibraryPreferences
       private const val KEY_PREFERRED_LIBRARY_TYPE = "preferred_library_type"
       private const val KEY_PREFERRED_LIBRARY_ORDERING = "preferred_library_ordering"
       private const val KEY_HIDE_COMPLETED = "hide_completed"
+      private const val KEY_SELECTED_TAG = "selected_tag"
       private const val KEY_MINIMUM_RATING = "minimum_rating"
       private const val KEY_MINIMUM_AUDIBLE_RATING = "minimum_audible_rating"
       private const val KEY_METADATA_FILTER = "metadata_filter"

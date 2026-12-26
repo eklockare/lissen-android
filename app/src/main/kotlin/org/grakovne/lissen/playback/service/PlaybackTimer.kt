@@ -4,7 +4,7 @@ import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.TimerOption
 import org.grakovne.lissen.playback.PlaybackEvent
@@ -18,8 +18,12 @@ class PlaybackTimer
   @Inject
   constructor(
     private val playbackEventBus: PlaybackEventBus,
-    private val exoPlayer: ExoPlayer,
+    private val activePlayer: ActivePlayer,
   ) {
+    // the renderer while casting
+    private val exoPlayer: Player
+      get() = activePlayer.current
+
     private var option: TimerOption? = null
     private var timer: Countdown? = null
     private var boundariesPassed = 0
@@ -80,8 +84,8 @@ class PlaybackTimer
 
       timer = countdownFactory.create(totalMillis, 500L, { seconds -> broadcastRemaining(seconds) }, { expire() })
 
-      exoPlayer.removeListener(playerListener)
-      exoPlayer.addListener(playerListener)
+      activePlayer.removeListener(playerListener)
+      activePlayer.addListener(playerListener)
 
       if (exoPlayer.isPlaying.not() && option is ChaptersTimerOption) {
         timer?.pause()
@@ -113,7 +117,7 @@ class PlaybackTimer
           if (!events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) return
 
           isChaptersTimerExpiring = false
-          exoPlayer.removeListener(this)
+          activePlayer.removeListener(this)
         }
       }
 
@@ -126,7 +130,7 @@ class PlaybackTimer
       // only a player that is going to deliver the pause, or nothing would clear the flag
       if (option is ChaptersTimerOption && exoPlayer.playWhenReady) {
         isChaptersTimerExpiring = true
-        exoPlayer.addListener(expiryListener)
+        activePlayer.addListener(expiryListener)
       }
 
       // pause before the event: auto-skip must see the player paused at this exact moment
@@ -145,6 +149,6 @@ class PlaybackTimer
       timer?.stop()
       timer = null
 
-      exoPlayer.removeListener(playerListener)
+      activePlayer.removeListener(playerListener)
     }
   }

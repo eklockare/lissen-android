@@ -1,6 +1,7 @@
 package org.grakovne.lissen.ui.screens.player.composable
 
 import android.view.View
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PauseCircleFilled
 import androidx.compose.material.icons.rounded.PlayCircleFilled
 import androidx.compose.material.icons.rounded.SkipNext
@@ -42,6 +44,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import org.grakovne.lissen.R
@@ -60,12 +64,23 @@ fun TrackControlComposable(
   modifier: Modifier = Modifier,
 ) {
   val isPlaying by viewModel.isPlaying.collectAsState()
+  val connecting = isCastConnecting()
   val currentTrackIndex by viewModel.currentChapterIndex.collectAsState()
   val currentTrackPosition by viewModel.currentChapterPosition.collectAsState()
   val currentTrackDuration by viewModel.currentChapterDuration.collectAsState()
 
   val book by viewModel.book.collectAsState()
   val chapters = book?.chapters ?: emptyList()
+
+  // Ported from isolierte: tapping the chapter title opens the chapter list sheet
+  val chapterTitle =
+    remember(currentTrackIndex, book) {
+      book
+        ?.chapters
+        ?.getOrNull(currentTrackIndex)
+        ?.title
+        .orEmpty()
+    }
 
   val view: View = LocalView.current
 
@@ -98,6 +113,30 @@ fun TrackControlComposable(
           .fillMaxWidth()
           .padding(horizontal = 10.dp),
     ) {
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clickable { viewModel.requestChapterList() }
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = chapterTitle,
+          style = typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+          color = colorScheme.onBackground,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Icon(
+          imageVector = Icons.Outlined.KeyboardArrowDown,
+          contentDescription = null,
+          tint = colorScheme.onBackground.copy(alpha = 0.4f),
+          modifier = Modifier.size(20.dp),
+        )
+      }
+
       val sliderRange = 0f..safeSliderDuration(currentTrackDuration)
       val sliderState = remember(sliderRange) { SliderState(trackRange = sliderRange) }
       sliderState.value = sliderPosition.toFloat()
@@ -113,6 +152,7 @@ fun TrackControlComposable(
 
       Slider(
         state = sliderState,
+        enabled = connecting.not(),
         onValueChange = { newPosition ->
           isDragging = true
           sliderPosition = newPosition.toDouble()

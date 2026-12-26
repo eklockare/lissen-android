@@ -7,7 +7,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.common.RunningComponent
 import org.grakovne.lissen.content.LissenMediaProvider
@@ -34,7 +34,7 @@ import javax.inject.Singleton
 class PlaybackSynchronizationService
   @Inject
   constructor(
-    private val exoPlayer: ExoPlayer,
+    private val activePlayer: ActivePlayer,
     private val mediaProvider: LissenMediaProvider,
     private val sharedPreferences: SessionPreferences,
     private val syncState: SyncStateStore,
@@ -50,8 +50,12 @@ class PlaybackSynchronizationService
     private var refreshAdoptedPosition: Pair<Int, Long>? = null
     private val syncRunner = CoalescingRunner<SyncSnapshot>()
 
+    // the renderer while casting
+    private val exoPlayer: Player
+      get() = activePlayer.current
+
     init {
-      exoPlayer.addListener(
+      activePlayer.addListener(
         object : Player.Listener {
           override fun onEvents(
             player: Player,
@@ -187,6 +191,8 @@ class PlaybackSynchronizationService
       listeningMark = listeningMark.copy(playingSince = null)
       syncState.update { it.cancel() }
     }
+
+    suspend fun forceSync() = withContext(Dispatchers.Main) { runSync() }
 
     private fun handleSyncEvent() {
       serviceScope.launch { runSync() }
@@ -376,7 +382,7 @@ class PlaybackSynchronizationService
         )
     }
 
-    private fun getProgress(exoPlayer: ExoPlayer): PlaybackProgress? =
+    private fun getProgress(exoPlayer: Player): PlaybackProgress? =
       exoPlayer.currentMediaItem
         ?.mediaMetadata
         ?.extras

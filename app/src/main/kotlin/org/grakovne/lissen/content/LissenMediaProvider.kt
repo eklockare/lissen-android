@@ -2,6 +2,7 @@ package org.grakovne.lissen.content
 
 import android.net.Uri
 import org.grakovne.lissen.channel.audiobookshelf.AudiobookshelfChannelProvider
+import org.grakovne.lissen.channel.audiobookshelf.common.api.AudioBookshelfRepository
 import org.grakovne.lissen.channel.audiobookshelf.common.api.ConditionalCache
 import org.grakovne.lissen.channel.common.ChannelAuthService
 import org.grakovne.lissen.channel.common.MediaChannel
@@ -46,6 +47,7 @@ class LissenMediaProvider
     private val cachedCoverProvider: CachedCoverProvider,
     private val cachedBookmarkProvider: CachedBookmarkProvider,
     private val conditionalCache: ConditionalCache,
+    private val dataRepository: AudioBookshelfRepository,
   ) {
     suspend fun dropBookmark(bookmark: Bookmark) {
       Timber.d("Dropping bookmark for ${bookmark.libraryItemId} at position=${bookmark.totalPosition.toInt()}s")
@@ -637,6 +639,26 @@ class LissenMediaProvider
     fun fetchConnectionHost() = providePreferredChannel().fetchConnectionHost()
 
     suspend fun fetchServerVersion() = providePreferredChannel().fetchServerVersion()
+
+    suspend fun fetchAvailableTags(libraryId: String): List<String> {
+      val fromFilterData =
+        dataRepository
+          .fetchFilterData(libraryId)
+          .fold(
+            onSuccess = { it.tags ?: emptyList() },
+            onFailure = { emptyList() },
+          )
+
+      if (fromFilterData.isNotEmpty()) return fromFilterData
+
+      // Fallback: collect tags from items when filterdata is unavailable
+      return providePreferredChannel()
+        .fetchBooks(libraryId = libraryId, pageSize = 100, pageNumber = 0)
+        .fold(
+          onSuccess = { it.items.flatMap { book -> book.tags }.distinct() },
+          onFailure = { emptyList() },
+        )
+    }
 
     fun provideAuthService(): ChannelAuthService = channelProvider.provideChannelAuth()
 

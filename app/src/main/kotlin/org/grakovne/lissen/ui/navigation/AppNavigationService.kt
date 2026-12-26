@@ -65,6 +65,8 @@ class AppNavigationService(
 
   fun showAppearancePreferences() = host.navigate(ROUTE_SETTINGS_APPEARANCE)
 
+  fun showDownloadAll() = host.navigate("download_all")
+
   fun showLogin() {
     host.navigate(ROUTE_LOGIN) {
       val startId = host.graph.findStartDestination().id

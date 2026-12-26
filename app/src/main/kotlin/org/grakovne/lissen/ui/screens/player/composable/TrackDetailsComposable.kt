@@ -1,13 +1,16 @@
 package org.grakovne.lissen.ui.screens.player.composable
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
@@ -54,14 +57,18 @@ fun BookCover(
         .build()
     }
 
-  AsyncShimmeringImage(
-    imageRequest = imageRequest,
-    imageLoader = imageLoader,
-    contentDescription = null,
-    contentScale = ContentScale.FillBounds,
-    modifier = modifier.clip(RoundedCornerShape(8.dp)),
-    error = painterResource(R.drawable.cover_fallback),
-  )
+  Box(modifier = modifier) {
+    AsyncShimmeringImage(
+      imageRequest = imageRequest,
+      imageLoader = imageLoader,
+      contentDescription = null,
+      contentScale = ContentScale.FillBounds,
+      modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+      error = painterResource(R.drawable.cover_fallback),
+    )
+
+    CastButton(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+  }
 }
 
 @Composable
@@ -99,13 +106,15 @@ fun TrackDetailsComposable(
       style = typography.headlineSmall,
       fontWeight = FontWeight.SemiBold,
       color = colorScheme.onBackground,
-      textAlign = TextAlign.Center,
+      // Left-align so wrapped lines share a common left edge (ragged centred
+      // lines looked messy); wrapContentWidth keeps short titles centred.
+      textAlign = TextAlign.Start,
       overflow = TextOverflow.Ellipsis,
       maxLines = 2,
       modifier =
         Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp),
+          .padding(horizontal = 16.dp)
+          .wrapContentWidth(Alignment.CenterHorizontally),
     )
 
     Spacer(modifier = Modifier.height(2.dp))

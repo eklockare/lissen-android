@@ -202,6 +202,7 @@ dependencies {
   implementation(libs.retrofit)
   implementation(libs.logging.interceptor)
   implementation(libs.okhttp)
+  implementation(libs.chromecast.api)
   implementation(libs.androidx.browser)
   implementation(libs.androidx.collection)
   
@@ -252,6 +253,7 @@ dependencies {
   implementation(libs.converter.moshi)
   implementation(libs.moshi)
   implementation(libs.zip4j)
+  implementation(libs.androidx.tv.material)
   
   debugImplementation(libs.androidx.ui.tooling)
   debugImplementation(libs.androidx.ui.test.manifest)

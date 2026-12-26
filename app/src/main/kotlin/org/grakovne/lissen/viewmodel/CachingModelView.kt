@@ -63,6 +63,23 @@ class CachingModelView
 
     private val _bookCachingProgress = mutableMapOf<String, MutableStateFlow<CacheState>>()
 
+    data class DownloadAllState(
+      val active: Boolean = false,
+      val total: Int = 0,
+      val alreadyCached: Int = 0,
+      val scheduled: Int = 0,
+      val downloading: Int = 0,
+      val completed: Int = 0,
+      val failed: Int = 0,
+      val currentTitle: String? = null,
+    ) {
+      val progress: Float
+        get() = if (total > 0) (alreadyCached + completed).toFloat() / total else 0f
+    }
+
+    private val _downloadAllState = MutableStateFlow(DownloadAllState())
+    val downloadAllState: StateFlow<DownloadAllState> = _downloadAllState.asStateFlow()
+
     private val pageConfig =
       PagingConfig(
         pageSize = PAGE_SIZE,
@@ -95,6 +112,89 @@ class CachingModelView
       withContext(Dispatchers.IO) {
         cachedCoverProvider.clearCache()
         groupCoverProvider.clearCache()
+      }
+    }
+
+    fun downloadAll() {
+      Timber.d("DownloadAll: triggered")
+      val libraryId =
+        libraryPreferences.getPreferredLibrary()?.id ?: run {
+          Timber.e("DownloadAll: no preferred library, aborting")
+          return
+        }
+      _downloadAllState.value = DownloadAllState(active = true)
+
+      viewModelScope.launch {
+        withContext(Dispatchers.IO) {
+          val allBooks = mutableListOf<org.grakovne.lissen.domain.Book>()
+          var page = 0
+          val pageSize = 50
+          while (true) {
+            val books =
+              mediaProvider.fetchBooks(libraryId, pageSize, page).fold(
+                onSuccess = { it.items },
+                onFailure = { emptyList() },
+              )
+            if (books.isEmpty()) break
+            allBooks.addAll(books)
+            page++
+          }
+
+          Timber.d("DownloadAll: fetched ${allBooks.size} books from server")
+
+          val cachedBookIds =
+            localCacheRepository
+              .fetchDetailedItems(pageSize = 1000, pageNumber = 0)
+              .fold(
+                onSuccess = { items -> items.items.map { item -> item.id }.toSet() },
+                onFailure = { emptySet() },
+              )
+
+          val alreadyCached = allBooks.count { it.id in cachedBookIds }
+          val toDownload = allBooks.filter { it.id !in cachedBookIds }
+          Timber.d("DownloadAll: $alreadyCached cached, ${toDownload.size} to download")
+
+          _downloadAllState.value =
+            DownloadAllState(
+              active = true,
+              total = allBooks.size,
+              alreadyCached = alreadyCached,
+              scheduled = toDownload.size,
+            )
+
+          for ((index, book) in toDownload.withIndex()) {
+            _downloadAllState.value =
+              _downloadAllState.value.copy(
+                scheduled = toDownload.size - index - 1,
+                downloading = 1,
+                currentTitle = book.title,
+              )
+
+            val detailed =
+              mediaProvider.fetchBook(book.id).fold(
+                onSuccess = { it },
+                onFailure = { null },
+              )
+
+            if (detailed != null) {
+              cache(detailed, 0.0, AllItemsDownloadOption)
+              _downloadAllState.value =
+                _downloadAllState.value.copy(
+                  completed = _downloadAllState.value.completed + 1,
+                  downloading = 0,
+                )
+            } else {
+              _downloadAllState.value =
+                _downloadAllState.value.copy(
+                  failed = _downloadAllState.value.failed + 1,
+                  downloading = 0,
+                )
+            }
+          }
+
+          _downloadAllState.value = _downloadAllState.value.copy(active = false, scheduled = 0, downloading = 0)
+          Timber.d("DownloadAll: finished. State: ${_downloadAllState.value}")
+        }
       }
     }
 
