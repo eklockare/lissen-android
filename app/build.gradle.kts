@@ -143,6 +143,14 @@ android {
       versionNameSuffix = "-$gitShortSha (DEBUG)"
       matchingFallbacks.add("release")
       isDebuggable = true
+      // Pinned committed keystore, so CI-built debug APKs share one signer and install over each other.
+      signingConfig =
+        signingConfigs.create("pinnedDebug") {
+          storeFile = file("debug.keystore")
+          storePassword = "android"
+          keyAlias = "androiddebugkey"
+          keyPassword = "android"
+        }
     }
   }
   

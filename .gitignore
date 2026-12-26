@@ -26,6 +26,8 @@ render.experimental.xml
 # Keystore files
 *.jks
 *.keystore
+# ...except the pinned debug keystore, which is committed on purpose so CI builds share one signer
+!app/debug.keystore
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
