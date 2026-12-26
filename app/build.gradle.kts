@@ -110,6 +110,16 @@ android {
   }
   
   
+  // Computed from git at configuration time so every debug build self-identifies the commit
+  // it was built from; falls back when the sources are built outside a git repository.
+  val gitShortSha =
+    runCatching {
+      providers
+        .exec {
+          commandLine("git", "rev-parse", "--short", "HEAD")
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("unknown")
+
   buildTypes {
     release {
       if (project.hasProperty("RELEASE_STORE_FILE")) {
@@ -130,7 +140,7 @@ android {
     }
     debug {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = " (DEBUG)"
+      versionNameSuffix = "-$gitShortSha (DEBUG)"
       matchingFallbacks.add("release")
       isDebuggable = true
     }
