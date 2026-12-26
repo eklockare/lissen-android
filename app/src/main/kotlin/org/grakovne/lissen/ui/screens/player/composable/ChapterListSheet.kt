@@ -218,7 +218,12 @@ fun ChapterListSheet(
             }
           },
           singleLine = true,
-          keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+          keyboardOptions =
+            androidx
+              .compose
+              .foundation
+              .text
+              .KeyboardOptions(imeAction = ImeAction.Search),
           keyboardActions =
             KeyboardActions(
               onSearch = { /* live filter is enough */ },
