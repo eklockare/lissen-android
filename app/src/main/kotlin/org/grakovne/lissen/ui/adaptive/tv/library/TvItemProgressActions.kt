@@ -68,7 +68,7 @@ sealed interface TvProgressState {
  *
  * Books only: a podcast keeps its progress per episode.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Singleton
 class TvItemProgressActions
   @Inject

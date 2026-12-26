@@ -26,7 +26,7 @@ import javax.inject.Singleton
  *
  * [install] is called from the TV navigation graph, so it is never active on a phone.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Singleton
 class TvPlaybackProgressSync
   @Inject

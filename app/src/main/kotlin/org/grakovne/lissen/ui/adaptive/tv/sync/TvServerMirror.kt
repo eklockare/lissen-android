@@ -89,7 +89,7 @@ internal fun mirroredPosition(
  * The local lists come from read-only queries, because the shared DAOs have no "all rows"
  * query and the fork does not change shared files. All writes go through the DAOs.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Singleton
 class TvServerMirror
   @Inject
