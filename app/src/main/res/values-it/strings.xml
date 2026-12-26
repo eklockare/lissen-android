@@ -78,7 +78,6 @@
     <string name="playing_item_details_year">Anno</string>
     <string name="color_scheme_black">Nero</string>
     <string name="playing_item_details_series">Serie</string>
-    <string name="color_scheme_black">Nera</string>
     <string name="episodes_list_empty">Nessun podcast ha episodi</string>
     <string name="chapters_list_empty">Il libro non ha capitoli</string>
     <string name="notification_content_caching_error_title">Memorizzazione nella cache non riuscita</string>
@@ -166,8 +165,7 @@
     <string name="settings_screen_client_cert_title">Certificato client</string>
     <string name="settings_screen_client_cert_hint">Usa un certificato client per mTLS</string>
     <string name="settings_screen_client_cert_empty_state_title">Nessun certificato client selezionato</string>
-    `<string name="settings_screen_client_cert_install_help_description">Importa il file del certificato dalla sezione sicurezza o VPN nelle impostazioni di sistema del dispositivo</string>`
-    <string name="settings_screen_client_cert_selected_label">Certificato selezionato</string>
+<string name="settings_screen_client_cert_install_help_description">Importa il file del certificato dalla sezione sicurezza o VPN nelle impostazioni di sistema del dispositivo</string>    <string name="settings_screen_client_cert_selected_label">Certificato selezionato</string>
     <string name="settings_screen_client_cert_choose_action">Scegli certificato</string>
     <string name="settings_screen_client_cert_remove_action">Rimuovi certificato</string>
     <string name="settings_screen_client_cert_picker_cancelled_toast">mTLS non trovato</string>

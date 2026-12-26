@@ -28,10 +28,6 @@
         <item quantity="other">%d 分钟</item>
     </plurals>
     <string name="chapter_search_hint">按章节搜索</string>
-    <string name="chapter_list_sort_ascending">排序：正序</string>
-    <string name="chapter_list_sort_descending">排序：倒序</string>
-    <string name="chapter_list_locate_current">定位到当前章节</string>
-    <string name="chapter_list_search_hint">搜索章节（序号或名称）</string>
     <string name="downloads_menu_download_podcast">下载播客</string>
     <string name="the_offline_podcasts_is_empty">无保存播客</string>
     <string name="player_screen_downloads_navigation">下载</string>
@@ -80,6 +76,7 @@
     </plurals>
     <plurals name="downloads_menu_download_option_next_episodes">
         <item quantity="other">后 %d 集</item>
+    </plurals>
     <string name="downloads_menu_download_option_next_chapters_label">接下来的章节</string>
     <string name="downloads_menu_download_option_next_episodes_label">接下来的剧集</string>
     <string name="chapters_list_empty">本书无章节</string>
@@ -186,6 +183,7 @@
     <string name="settings_screen_user_agent_restore_default">恢复默认值</string>
     <plurals name="seek_interval_seconds">
         <item quantity="other">%d 秒</item>
+    </plurals>
     <string name="library_quick_settings_sort_title">排序</string>
     <string name="settings_screen_default_sleep_timer_title">播放时的默认睡眠定时</string>
     <string name="settings_screen_audio_focus_loss_policy_option_pause">暂停播放</string>
@@ -199,6 +197,7 @@
     <string name="downloads_menu_download_option_increase">增加数量</string>
     <plurals name="series_books_count">
         <item quantity="other">%d 本书</item>
+    </plurals>
     <string name="library_quick_settings_grouping_title">分组</string>
     <string name="library_grouping_disabled">关闭</string>
     <string name="library_grouping_series">按系列</string>
@@ -233,6 +232,7 @@
     <string name="a11y_fast_forward_seconds">快进 %1$d 秒</string>
     <plurals name="a11y_hours">
         <item quantity="other">%d 小时</item>
+    </plurals>
     <string name="settings_screen_equalizer_title">均衡器</string>
     <string name="settings_screen_equalizer_enabled">启用</string>
     <string name="settings_screen_equalizer_disabled">禁用</string>
@@ -252,6 +252,8 @@
     <string name="tree_node_downloads_offline">下载（离线模式）</string>
     <string name="tree_node_series_collapsed">已折叠系列</string>
     <plurals name="fade_duration_seconds">
+        <item quantity="other">%d 秒</item>
+    </plurals>
     <string name="sleep_timer_settings_title">定时器设置</string>
     <string name="sleep_timer_settings_description">配置定时器控制</string>
     <string name="sleep_timer_fade_title">淡出</string>
@@ -270,6 +272,7 @@
     <string name="library_grouping_playlist">按播放列表</string>
     <plurals name="playlist_items_count">
         <item quantity="other">%d 项</item>
+    </plurals>
     <string name="player_settings_skip_disabled">禁用</string>
     <string name="sleep_timer_fade_disabled">禁用</string>
     <string name="rewind_on_pause_title">暂停回退</string>
@@ -294,6 +297,53 @@
     <string name="library_view_grid">网格</string>
     <string name="library_view_list">列表</string>
     <string name="library_grid_collapse">收起</string>
+    <string name="library_screen_preferences_menu_item">偏好设置</string>
+    <string name="timer_option_disable_timer">关闭定时</string>
+    <string name="chapter_list_sort_ascending">排序：正序</string>
+    <string name="chapter_list_sort_descending">排序：倒序</string>
+    <string name="chapter_list_locate_current">定位到当前章节</string>
+    <string name="chapter_list_search_hint">搜索章节（序号或名称）</string>
     <string name="playing_item_details_series">系列</string>
-    <string name="color_scheme_black">黑色的</string>
+    <string name="local_url_hint_ssid_name">Wi-Fi 网络名称</string>
+    <string name="location_permission_request_hint">该应用需要访问位置权限以检测 Wi-Fi 名称</string>
+    <string name="permission_request_grant_button">允许</string>
+    <string name="library_quick_settings_filters_title">筛选</string>
+    <string name="local_network_permission_request_hint">需要本地网络权限来连接附近的服务器</string>
+    <string name="library_screen_downloads_menu_item">下载</string>
+    <string name="login_screen_server_url_input">服务器URL</string>
+    <string name="player_screen_library_navigation">书库</string>
+    <string name="player_screen_chapter_list_navigation">章节</string>
+    <string name="player_screen_items_playing_title">播放项目</string>
+    <string name="dialog_dismiss_cancel">取消</string>
+    <string name="player_screen_preferences_navigation">偏好设置</string>
+    <string name="no_books_listened_to_yet">无播放书籍</string>
+    <string name="dialog_remove_from_cache_title">从缓存删除？</string>
+    <string name="dialog_confirm_remove">删除</string>
+    <string name="timer_option_after_minutes">%1$d 分钟</string>
+    <string name="downloads_menu_download_unknown">下载</string>
+    <string name="downloads_menu_download_option_clear_items">清除下载项目</string>
+    <string name="player_screen_now_playing_title_item_of">第 %1$d / %2$s 项</string>
+    <string name="downloads_menu_download_option_current_item">当前项目</string>
+    <string name="downloads_menu_download_option_entire_item">整个项目</string>
+    <string name="downloads_menu_download_option_remaining_items">剩余项目</string>
+    <string name="downloads_menu_download_option_next_items">后 %1$d 项</string>
+    <string name="items_list_empty">暂无可用项目</string>
+    <string name="settings_screen_library_ordering_title">媒体库排序</string>
+    <string name="seek_interval_5_seconds">5 秒</string>
+    <string name="seek_interval_10_seconds">10 秒</string>
+    <string name="seek_interval_15_seconds">15 秒</string>
+    <string name="seek_interval_30_seconds">30 秒</string>
+    <string name="seek_interval_60_seconds">60 秒</string>
+    <string name="volume_boost_low">低</string>
+    <string name="volume_boost_medium">中</string>
+    <string name="volume_boost_high">高</string>
+    <string name="player_screen_chapter_list_navigation_items">项目</string>
+    <string name="library_type_unknown">未知类型</string>
+    <string name="volume_boost_max">最大</string>
+    <string name="tree_node_continue">继续收听</string>
+    <string name="downloads_menu_download_option_next_items_label">接下来的项目</string>
+    <string name="disable_offline">所有项目</string>
+    <string name="enable_offline">查看已下载内容</string>
+    <string name="app_crash_toast">应用意外退出，我们深表歉意\n日志已发送，用于问题分析</string>
+
 </resources>
