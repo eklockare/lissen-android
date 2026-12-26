@@ -14,6 +14,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.media3.common.util.UnstableApi
 import androidx.navigation.compose.rememberNavController
 import coil3.ImageLoader
 import dagger.hilt.android.AndroidEntryPoint
@@ -31,6 +32,7 @@ import timber.log.Timber
 import javax.inject.Inject
 
 @AndroidEntryPoint
+@UnstableApi
 class AppActivity : ComponentActivity() {
   @Inject
   lateinit var appearancePreferences: AppearancePreferences
