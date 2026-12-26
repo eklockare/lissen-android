@@ -3,7 +3,7 @@ package org.grakovne.lissen.playback
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.common.RunningComponent
 import org.grakovne.lissen.persistence.preferences.PlaybackPreferences
 import org.grakovne.lissen.playback.autoskip.AutoSkipPreferences
@@ -28,12 +28,16 @@ import javax.inject.Singleton
 class RewindOnPauseService
   @Inject
   constructor(
-    private val player: ExoPlayer,
+    private val activePlayer: ActivePlayer,
     private val preferences: PlaybackPreferences,
     private val autoSkipPreferences: AutoSkipPreferences,
     private val syncState: SyncStateStore,
     private val playbackTimer: PlaybackTimer,
   ) : RunningComponent {
+    // the renderer while casting
+    private val player: Player
+      get() = activePlayer.current
+
     // audio has played since the last jump or pause: without it a pause has nothing to repeat, and
     // onPlayWhenReadyChanged fires again when only the reason of the pause changes
     private var played = false
@@ -62,7 +66,7 @@ class RewindOnPauseService
       }
 
     override fun onCreate() {
-      player.addListener(listener)
+      activePlayer.addListener(listener)
     }
 
     private fun rewind() {

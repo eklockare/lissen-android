@@ -434,4 +434,11 @@
     <string name="tv_item_action_reset_confirm">Delete the progress for good</string>
     <string name="tv_item_action_list_failed">The list did not load. Check the connection and try again.</string>
     <string name="tv_item_action_failed">The server did not accept the change. Check the connection and try again.</string>
+    <string name="a11y_cast">Cast</string>
+    <string name="cast_sheet_title">Cast to</string>
+    <string name="cast_this_device">This device</string>
+    <string name="cast_no_devices">No devices found on this network</string>
+    <string name="cast_unavailable_offline">Casting is not available in offline mode</string>
+    <string name="cast_connection_lost">Lost the cast device, playback moved back to this device</string>
+    <string name="cast_connecting">Connecting to the cast device</string>
 </resources>

@@ -64,6 +64,7 @@ fun TrackControlComposable(
   modifier: Modifier = Modifier,
 ) {
   val isPlaying by viewModel.isPlaying.collectAsState()
+  val connecting = isCastConnecting()
   val currentTrackIndex by viewModel.currentChapterIndex.collectAsState()
   val currentTrackPosition by viewModel.currentChapterPosition.collectAsState()
   val currentTrackDuration by viewModel.currentChapterDuration.collectAsState()
@@ -147,6 +148,7 @@ fun TrackControlComposable(
 
       Slider(
         state = sliderState,
+        enabled = connecting.not(),
         onValueChange = { newPosition ->
           isDragging = true
           sliderPosition = newPosition.toDouble()

@@ -37,9 +37,11 @@ androidxTestRules = "1.7.0"
 androidxCollection = "1.7.0"
 uiautomator = "2.4.1"
 zip4j = "2.12.0"
+chromecastApi = "0.12.20"
 tvMaterial = "1.0.1"
 
 [libraries]
+chromecast-api = { module = "de.sfuhrm:chromecast-java-api-v2", version.ref = "chromecastApi" }
 acra-core = { module = "ch.acra:acra-core", version.ref = "acraCore" }
 acra-http = { module = "ch.acra:acra-http", version.ref = "acraCore" }
 acra-toast = { module = "ch.acra:acra-toast", version.ref = "acraCore" }
