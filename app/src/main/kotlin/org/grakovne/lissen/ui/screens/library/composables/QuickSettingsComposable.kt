@@ -2,7 +2,10 @@ package org.grakovne.lissen.ui.screens.library.composables
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Headphones
@@ -32,8 +36,10 @@ import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Workspaces
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -80,6 +86,7 @@ fun QuickSettingsComposable(
   onMinimumAudibleRatingSelected: (Double) -> Unit,
   onMetadataFilterChanged: () -> Unit,
   onSavedFilterChanged: () -> Unit,
+  onTagFilterChanged: () -> Unit,
   onViewSettingsChanged: (LibraryViewSettings) -> Unit,
   onGroupingSelected: (LibraryGrouping) -> Unit,
   onSortingChanged: () -> Unit,
@@ -94,6 +101,8 @@ fun QuickSettingsComposable(
   val metadataFilter by librarySettingsViewModel.metadataFilter.collectAsState(MetadataFilterState())
   val savedFilterPresets by librarySettingsViewModel.savedFilterPresets.collectAsState(emptyList())
   val availableMetadata by libraryViewModel.availableMetadata.collectAsState(emptyMap())
+  val availableTags by libraryViewModel.availableTags.collectAsState(emptyList())
+  val selectedTag by libraryViewModel.selectedTag.collectAsState(null)
   val viewSettings by librarySettingsViewModel.libraryViewSettings.collectAsState()
   val grouping by librarySettingsViewModel.libraryGrouping.collectAsState(LibraryGrouping.NONE)
   val ordering by librarySettingsViewModel.preferredLibraryOrdering.collectAsState()
@@ -108,6 +117,7 @@ fun QuickSettingsComposable(
   var audibleRatingExpanded by remember { mutableStateOf(false) }
   var metadataFilterExpanded by remember { mutableStateOf(false) }
   var savedFiltersExpanded by remember { mutableStateOf(false) }
+  var tagFilterExpanded by remember { mutableStateOf(false) }
 
   LissenModalBottomSheet(
     containerColor = colorScheme.surface,
@@ -221,6 +231,48 @@ fun QuickSettingsComposable(
           },
           onQueryChanged = { query ->
             if (librarySettingsViewModel.preferMetadataQuery(query)) onMetadataFilterChanged()
+          },
+        )
+      }
+
+      // The tag filter chips live here in the quick settings, not as a bar on top of the library
+      // grid, so the library content renders unobstructed.
+      if (availableTags.isNotEmpty()) {
+        SettingsPickerRow(
+          label = stringResource(R.string.library_quick_settings_filters_title),
+          icon = Icons.Outlined.FilterList,
+          value = selectedTag ?: stringResource(R.string.library_quick_settings_metadata_filter_any),
+          expanded = tagFilterExpanded,
+          onClick = { tagFilterExpanded = !tagFilterExpanded },
+        )
+
+        AnimatedVisibility(visible = tagFilterExpanded) {
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          ) {
+            availableTags.forEach { tag ->
+              FilterChip(
+                selected = tag == selectedTag,
+                onClick = {
+                  libraryViewModel.selectTag(if (tag == selectedTag) null else tag)
+                  onTagFilterChanged()
+                },
+                label = { Text(text = tag) },
+              )
+            }
+          }
+        }
+
+        SettingsOptionRow(
+          title = stringResource(R.string.library_screen_download_all),
+          icon = Icons.Outlined.Download,
+          selected = false,
+          trailing = Icons.Outlined.Download,
+          onClick = {
+            onDismissRequest()
+            navController.showDownloadAll()
           },
         )
       }

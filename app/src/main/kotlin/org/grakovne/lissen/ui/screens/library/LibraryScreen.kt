@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,13 +34,11 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
@@ -380,7 +377,14 @@ fun LibraryScreen(
 
   val libraryTitle = remember(preferredLibrary) { provideLibraryTitle() }
   val availableTags by libraryViewModel.availableTags.collectAsState()
-  val selectedTag by libraryViewModel.selectedTag.collectAsState(null)
+
+  // A persisted tag that is not among the current library's tags (e.g. left over from another
+  // library) would server-filter the whole library into "empty"; drop it so no filter = show all.
+  LaunchedEffect(availableTags) {
+    if (libraryViewModel.reconcileSelectedTag(availableTags)) {
+      refreshContent(showPullRefreshing = false)
+    }
+  }
 
   val recentVisible by remember { derivedStateOf { isRecentVisible() } }
 
@@ -563,32 +567,6 @@ fun LibraryScreen(
           contentPadding = PaddingValues(horizontal = 16.dp),
           horizontalArrangement = Arrangement.spacedBy(LibraryGridSpacing),
         ) {
-          item(key = "tag_filter_row", span = { GridItemSpan(maxLineSpan) }) {
-            if (!searchRequested && availableTags.isNotEmpty()) {
-              Column(modifier = Modifier.fillMaxWidth()) {
-                FlowRow(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  availableTags.forEach { tag ->
-                    FilterChip(
-                      selected = tag == selectedTag,
-                      onClick = {
-                        libraryViewModel.selectTag(if (tag == selectedTag) null else tag)
-                        refreshContent(showPullRefreshing = false)
-                      },
-                      label = { Text(text = tag) },
-                    )
-                  }
-                }
-                TextButton(onClick = { navController.showDownloadAll() }) {
-                  Text(text = context.getString(R.string.library_screen_download_all))
-                }
-                Spacer(modifier = Modifier.height(RECENT_SECTION_SPACING))
-              }
-            }
-          }
-
           item(key = "recent_books", span = { GridItemSpan(maxLineSpan) }) {
             val showRecent = recentVisible
 
@@ -870,6 +848,11 @@ fun LibraryScreen(
         coroutineScope.launch { libraryListState.scrollToItem(0) }
       },
       onSavedFilterChanged = {
+        resetGroupExpansion()
+        refreshContent(showPullRefreshing = false)
+        coroutineScope.launch { libraryListState.scrollToItem(0) }
+      },
+      onTagFilterChanged = {
         resetGroupExpansion()
         refreshContent(showPullRefreshing = false)
         coroutineScope.launch { libraryListState.scrollToItem(0) }

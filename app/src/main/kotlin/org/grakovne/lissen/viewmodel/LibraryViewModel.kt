@@ -141,6 +141,21 @@ class LibraryViewModel
       preferences.saveSelectedTag(tag)
     }
 
+    /**
+     * Drops a persisted tag filter that cannot apply to the current library: a blank tag, or one
+     * that is not among [availableTags] (e.g. left over from another library). Without this, the
+     * server-side `tags.` filter would hide the whole library ("The library is empty") even though
+     * no filter is meant to be active — no filter must mean show all. Returns true when cleared.
+     */
+    fun reconcileSelectedTag(availableTags: List<String>): Boolean {
+      val tag = preferences.getSelectedTag() ?: return false
+      if (tag.isBlank() || (availableTags.isNotEmpty() && tag !in availableTags)) {
+        preferences.saveSelectedTag(null)
+        return true
+      }
+      return false
+    }
+
     fun requestSearch() {
       Timber.d("User action: requestSearch")
       _searchRequested.value = true
