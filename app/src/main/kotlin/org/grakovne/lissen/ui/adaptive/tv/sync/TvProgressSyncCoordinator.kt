@@ -1,9 +1,9 @@
 package org.grakovne.lissen.ui.adaptive.tv.sync
 
 import androidx.compose.runtime.Composable
-import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.util.UnstableApi
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
