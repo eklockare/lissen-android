@@ -452,6 +452,7 @@ fun PlayerScreen(
       libraryType = libraryType,
       onDismissRequest = { itemDetailsSelected = false },
       navController = navController,
+      imageLoader = imageLoader,
     )
   }
 

@@ -1,6 +1,7 @@
 package org.grakovne.lissen.ui.screens.library
 
 import android.view.View
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
@@ -56,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -88,6 +90,7 @@ import org.grakovne.lissen.ui.screens.common.RequestNotificationPermissions
 import org.grakovne.lissen.ui.screens.library.composables.AuthorComposable
 import org.grakovne.lissen.ui.screens.library.composables.BookComposable
 import org.grakovne.lissen.ui.screens.library.composables.DefaultActionComposable
+import org.grakovne.lissen.ui.screens.library.composables.DiscoverSearchComposable
 import org.grakovne.lissen.ui.screens.library.composables.GenreComposable
 import org.grakovne.lissen.ui.screens.library.composables.GridExpansion
 import org.grakovne.lissen.ui.screens.library.composables.LibraryGridSpacing
@@ -113,6 +116,8 @@ import org.grakovne.lissen.viewmodel.CachingModelView
 import org.grakovne.lissen.viewmodel.LibrarySettingsViewModel
 import org.grakovne.lissen.viewmodel.LibraryViewModel
 import org.grakovne.lissen.viewmodel.PlayerViewModel
+import org.grakovne.lissen.viewmodel.SimilarBooksEvent
+import org.grakovne.lissen.viewmodel.SimilarBooksViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,6 +127,7 @@ fun LibraryScreen(
   playerViewModel: PlayerViewModel = hiltViewModel(),
   settingsViewModel: LibrarySettingsViewModel = hiltViewModel(),
   cachingModelView: CachingModelView = hiltViewModel(),
+  similarBooksViewModel: SimilarBooksViewModel = hiltViewModel(),
   imageLoader: ImageLoader,
   networkService: NetworkService,
   linkedSearchToken: String? = null,
@@ -141,6 +147,24 @@ fun LibraryScreen(
   val recentBookRefreshing by libraryViewModel.recentBookUpdating.collectAsState()
   val searchRequested by libraryViewModel.searchRequested.collectAsState()
   val searchToken by libraryViewModel.searchToken.collectAsState()
+  val discoverMode by similarBooksViewModel.discoverMode.collectAsState()
+  val discoverQuery by similarBooksViewModel.discoverQuery.collectAsState()
+  val discoverResults by similarBooksViewModel.discoverResults.collectAsState()
+  val selectedDiscoverResult by similarBooksViewModel.selectedDiscoverResult.collectAsState()
+  val discoverSimilar by similarBooksViewModel.discoverSimilar.collectAsState()
+  val wantStates by similarBooksViewModel.wantStates.collectAsState()
+  val discoverActive = searchRequested && discoverMode
+  val toastContext = LocalContext.current
+
+  LaunchedEffect(Unit) {
+    similarBooksViewModel.events.collect { event ->
+      when (event) {
+        SimilarBooksEvent.NoWriteKey -> {
+          Toast.makeText(toastContext, toastContext.getString(R.string.similar_no_write_key), Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
+  }
   val preparingError by playerViewModel.preparingError.collectAsState()
 
   val preferredLibrary by settingsViewModel.preferredLibrary.collectAsState()
@@ -210,6 +234,7 @@ fun LibraryScreen(
 
   BackHandler {
     when {
+      searchRequested && discoverMode -> similarBooksViewModel.setDiscoverMode(false)
       searchRequested && linkedSearchToken != null -> navController.goBack()
       searchRequested -> libraryViewModel.dismissSearch()
       gridEnabled && groups.expanded.isNotEmpty() -> collapseGroups(animate = true)
@@ -382,15 +407,32 @@ fun LibraryScreen(
             when (isSearchRequested) {
               true -> {
                 LibrarySearchActionComposable(
-                  currentSearchToken = searchToken,
+                  currentSearchToken =
+                    when (discoverMode) {
+                      true -> discoverQuery
+                      false -> searchToken
+                    },
                   autoFocus = linkedSearchToken == null,
+                  discoverMode = discoverMode,
+                  onDiscoverModeToggled = {
+                    val enable = discoverMode.not()
+                    similarBooksViewModel.setDiscoverMode(enable)
+                    // carry the typed text over, so the Hardcover search starts from the same words
+                    if (enable && searchToken.isNotBlank()) similarBooksViewModel.updateDiscoverQuery(searchToken)
+                  },
                   onSearchDismissed = {
+                    similarBooksViewModel.setDiscoverMode(false)
                     when (linkedSearchToken) {
                       null -> libraryViewModel.dismissSearch()
                       else -> navController.goBack()
                     }
                   },
-                  onSearchRequested = { libraryViewModel.updateSearch(it) },
+                  onSearchRequested = { token ->
+                    when (discoverMode) {
+                      true -> similarBooksViewModel.updateDiscoverQuery(token)
+                      false -> libraryViewModel.updateSearch(token)
+                    }
+                  },
                 )
               }
 
@@ -483,6 +525,19 @@ fun LibraryScreen(
           animationSpec = tween(durationMillis = 300),
         )
 
+        if (discoverActive) {
+          DiscoverSearchComposable(
+            results = discoverResults,
+            selectedResult = selectedDiscoverResult,
+            similarState = discoverSimilar,
+            wantStates = wantStates,
+            onSelectResult = { similarBooksViewModel.selectDiscoverResult(it) },
+            onWantClick = { similarBooksViewModel.markWantToRead(it.hcId) },
+            imageLoader = imageLoader,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+
         LazyVerticalGrid(
           columns = GridCells.Fixed(columns),
           state = libraryListState,
@@ -490,6 +545,7 @@ fun LibraryScreen(
             Modifier
               .testTag("libraryGrid")
               .fillMaxSize()
+              .then(if (discoverActive) Modifier.alpha(0f) else Modifier)
               .imePadding()
               .withScrollbar(
                 state = libraryListState,

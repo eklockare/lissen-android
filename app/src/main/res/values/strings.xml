@@ -351,4 +351,19 @@
     <string name="import_config_title">Import configuration</string>
     <string name="import_config_description">Restore app preferences from a file</string>
     <string name="import_config_failed_toast">Unable to import configuration, file may be invalid</string>
+    <string name="error_service_unavailable">Service unavailable</string>
+    <string name="similar_books_title">Similar books</string>
+    <string name="similar_in_library">In library</string>
+    <string name="similar_want_to_read">Want to read</string>
+    <string name="similar_add_want">Add to Want to Read</string>
+    <string name="similar_no_write_key">Server has no Hardcover write key</string>
+    <string name="similar_empty">No similar books found</string>
+    <string name="similar_error">Could not load similar books</string>
+    <string name="discover_search_hint">Search Hardcover by title or author</string>
+    <string name="discover_mode_enable">Search Hardcover instead of your library</string>
+    <string name="discover_mode_disable">Search your library</string>
+    <string name="discover_idle_hint">Type to search Hardcover for a book you do not own</string>
+    <string name="discover_results_empty">No Hardcover matches</string>
+    <string name="discover_results_error">Hardcover search failed</string>
+    <string name="discover_similar_title">Similar to %1$s</string>
 </resources>

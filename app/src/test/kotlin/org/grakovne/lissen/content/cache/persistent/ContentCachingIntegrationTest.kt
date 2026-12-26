@@ -38,6 +38,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.converter.LoginResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.OfflineSessionRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.PlaybackSessionResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.RecentListeningResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.SimilarBooksResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.LibraryAudiobookshelfChannel
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.BookResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryFilteringRequestConverter
@@ -191,6 +192,7 @@ class ContentCachingIntegrationTest {
         bookResponseConverter = BookResponseConverter(),
         librarySearchItemsConverter = LibrarySearchItemsConverter(),
         libraryPlaylistsResponseConverter = LibraryPlaylistsResponseConverter(),
+        similarBooksResponseConverter = SimilarBooksResponseConverter(),
       )
 
     properties = OfflineBookStorageProperties(context, downloadPreferences)

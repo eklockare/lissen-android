@@ -231,6 +231,81 @@ class AudioBookshelfRepositoryIntegrationTest {
       assertTrue(success.data.delete())
     }
 
+  @Test
+  fun `fetchSimilarItems hits the items similar endpoint and parses the payload`() =
+    runBlocking {
+      server.enqueue(
+        json(
+          """{"source":{"hc_id":42,"title":"Dune"},"similar":[{"hc_id":101,"title":"Dune Messiah","author":"Frank Herbert","cover_url":"https://hc/101.jpg","rating":4.2,"ratings_count":10,"users_count":20,"release_year":1969,"in_library":true,"on_wtr":false}]}""",
+        ),
+      )
+
+      val result = repository.fetchSimilarItems(itemId = "item-1", limit = 20)
+
+      val request = server.takeRequest()
+      assertEquals("/api/items/item-1/similar", request.url.encodedPath)
+      assertEquals("20", request.url.queryParameter("limit"))
+      val success = result as OperationResult.Success
+      assertEquals("42", success.data.source?.hcId)
+      assertEquals(1, success.data.similar.size)
+      assertEquals("101", success.data.similar[0].hcId)
+      assertTrue(success.data.similar[0].inLibrary)
+      assertEquals(false, success.data.similar[0].onWtr)
+    }
+
+  @Test
+  fun `discoverSearch hits the discover search endpoint with query and limit`() =
+    runBlocking {
+      server.enqueue(
+        json("""{"query":"dune","results":[{"hc_id":"55","title":"Dune","in_library":false,"on_wtr":true}]}"""),
+      )
+
+      val result = repository.discoverSearch(query = "dune", limit = 10)
+
+      val request = server.takeRequest()
+      assertEquals("/api/discover/search", request.url.encodedPath)
+      assertEquals("dune", request.url.queryParameter("q"))
+      assertEquals("10", request.url.queryParameter("limit"))
+      val success = result as OperationResult.Success
+      assertEquals("55", success.data.results[0].hcId)
+      assertTrue(success.data.results[0].onWtr)
+    }
+
+  @Test
+  fun `discoverSimilarBooks hits the hardcover book similar endpoint`() =
+    runBlocking {
+      server.enqueue(
+        json("""{"source":{"hc_id":"55","title":"Dune"},"similar":[{"hc_id":"56","title":"Dune Messiah","in_library":false}]}"""),
+      )
+
+      val result = repository.discoverSimilarBooks(hcId = "55", limit = 20)
+
+      val request = server.takeRequest()
+      assertEquals("/api/discover/books/55/similar", request.url.encodedPath)
+      assertEquals("20", request.url.queryParameter("limit"))
+      val success = result as OperationResult.Success
+      assertEquals("56", success.data.similar[0].hcId)
+    }
+
+  @Test
+  fun `discoverWantToRead posts to the want endpoint and maps 503 to service unavailable`() =
+    runBlocking {
+      server.enqueue(
+        json("""{"ok":true,"status":"Want to Read","kafka":"sent"}"""),
+      )
+
+      val ok = repository.discoverWantToRead("55")
+
+      val request = server.takeRequest()
+      assertEquals("/api/discover/books/55/want", request.url.encodedPath)
+      assertEquals("POST", request.method)
+      assertEquals(OperationResult.Success(Unit), ok)
+
+      server.enqueue(MockResponse.Builder().code(503).build())
+
+      assertEquals(OperationResult.Error<Unit>(OperationError.ServiceUnavailable), repository.discoverWantToRead("55"))
+    }
+
   private fun mockDisk(availableBytes: Long) {
     mockkConstructor(StatFs::class)
     every { anyConstructed<StatFs>().availableBytes } returns availableBytes

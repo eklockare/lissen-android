@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -41,6 +42,8 @@ fun LibrarySearchActionComposable(
   onSearchDismissed: () -> Unit,
   onSearchRequested: (String) -> Unit,
   autoFocus: Boolean = true,
+  discoverMode: Boolean = false,
+  onDiscoverModeToggled: () -> Unit = {},
 ) {
   val focusRequester = remember { FocusRequester() }
   val searchState = rememberTextFieldState(currentSearchToken)
@@ -108,7 +111,11 @@ fun LibrarySearchActionComposable(
             @Composable override fun Decoration(innerTextField: @Composable () -> Unit) {
               if (searchState.text.isEmpty()) {
                 Text(
-                  text = stringResource(R.string.library_search_hint),
+                  text =
+                    when (discoverMode) {
+                      true -> stringResource(R.string.discover_search_hint)
+                      false -> stringResource(R.string.library_search_hint)
+                    },
                   color = colorScheme.onSurfaceVariant,
                   style = typography.bodyLarge,
                 )
@@ -129,6 +136,28 @@ fun LibrarySearchActionComposable(
           )
         }
       }
+    }
+
+    IconButton(
+      modifier =
+        Modifier
+          .height(36.dp)
+          .testTag("discoverModeToggle"),
+      onClick = { onDiscoverModeToggled() },
+    ) {
+      Icon(
+        imageVector = Icons.Outlined.TravelExplore,
+        contentDescription =
+          when (discoverMode) {
+            true -> stringResource(R.string.discover_mode_disable)
+            false -> stringResource(R.string.discover_mode_enable)
+          },
+        tint =
+          when (discoverMode) {
+            true -> colorScheme.primary
+            false -> colorScheme.onSurfaceVariant
+          },
+      )
     }
   }
 }

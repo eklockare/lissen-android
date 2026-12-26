@@ -1,5 +1,6 @@
 package org.grakovne.lissen.ui.screens.player.composable
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,11 +29,13 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,14 +45,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.text.HtmlCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import coil3.ImageLoader
 import org.grakovne.lissen.R
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.LibraryType
 import org.grakovne.lissen.ui.components.LissenModalBottomSheet
 import org.grakovne.lissen.ui.extensions.formatTime
 import org.grakovne.lissen.ui.navigation.AppNavigationService
+import org.grakovne.lissen.ui.screens.library.composables.SimilarBooksRowComposable
 import org.grakovne.lissen.ui.screens.player.InfoRow
 import org.grakovne.lissen.viewmodel.PlayerViewModel
+import org.grakovne.lissen.viewmodel.SimilarBooksEvent
+import org.grakovne.lissen.viewmodel.SimilarBooksViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,9 +67,29 @@ fun MediaDetailComposable(
   playingViewModel: PlayerViewModel,
   libraryType: LibraryType,
   navController: AppNavigationService,
+  imageLoader: ImageLoader,
 ) {
   val totalPosition by playingViewModel.totalPosition.collectAsState()
   val totalDuration = playingBook?.chapters?.sumOf { it.duration }
+
+  val similarBooksViewModel: SimilarBooksViewModel = hiltViewModel()
+  val similarState by similarBooksViewModel.similarForItem.collectAsState()
+  val wantStates by similarBooksViewModel.wantStates.collectAsState()
+  val context = LocalContext.current
+
+  LaunchedEffect(playingBook?.id) {
+    playingBook?.id?.let { similarBooksViewModel.loadSimilarForItem(it) }
+  }
+
+  LaunchedEffect(Unit) {
+    similarBooksViewModel.events.collect { event ->
+      when (event) {
+        SimilarBooksEvent.NoWriteKey -> {
+          Toast.makeText(context, context.getString(R.string.similar_no_write_key), Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
+  }
 
   LissenModalBottomSheet(
     onDismissRequest = onDismissRequest,
@@ -271,6 +299,17 @@ fun MediaDetailComposable(
             modifier = Modifier.padding(horizontal = 16.dp),
           )
         }
+
+      if (libraryType == LibraryType.LIBRARY) {
+        SimilarBooksRowComposable(
+          title = stringResource(R.string.similar_books_title),
+          state = similarState,
+          wantStates = wantStates,
+          onWantClick = { book -> similarBooksViewModel.markWantToRead(book.hcId) },
+          imageLoader = imageLoader,
+          modifier = Modifier.padding(top = 8.dp),
+        )
+      }
     }
   }
 }

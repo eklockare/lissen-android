@@ -101,5 +101,6 @@ private fun <R> errorForCode(code: Int): OperationResult<R> =
   when (code) {
     401, 403 -> OperationResult.Error(OperationError.Unauthorized)
     404 -> OperationResult.Error(OperationError.NotFoundError)
+    503 -> OperationResult.Error(OperationError.ServiceUnavailable)
     else -> OperationResult.Error(OperationError.InternalError)
   }

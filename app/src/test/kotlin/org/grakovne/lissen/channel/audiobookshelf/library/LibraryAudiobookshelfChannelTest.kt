@@ -9,6 +9,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.AudioBookshelfRepos
 import org.grakovne.lissen.channel.audiobookshelf.common.api.encodeLibraryFilter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryListResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryPageResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.SimilarBooksResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryFilteringRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryOrderingRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibrarySearchItemsConverter
@@ -58,6 +59,7 @@ class LibraryAudiobookshelfChannelTest {
       librarySearchItemsConverter = LibrarySearchItemsConverter(),
       libraryListResponseConverter = LibraryListResponseConverter(),
       libraryPlaylistsResponseConverter = mockk(relaxed = true),
+      similarBooksResponseConverter = SimilarBooksResponseConverter(),
     )
 
   @Test

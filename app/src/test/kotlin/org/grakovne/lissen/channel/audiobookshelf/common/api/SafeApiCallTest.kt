@@ -62,6 +62,14 @@ class SafeApiCallTest {
     }
 
   @Test
+  fun `503 maps to service unavailable`() =
+    runTest {
+      val result = safeApiCall<String>(preferences, cache) { Response.error(503, "".toResponseBody()) }
+
+      assertEquals(OperationError.ServiceUnavailable, (result as OperationResult.Error).code)
+    }
+
+  @Test
   fun `304 is an error on the plain path`() =
     runTest {
       val result = safeApiCall<String>(preferences, cache) { Response.error(304, "".toResponseBody()) }

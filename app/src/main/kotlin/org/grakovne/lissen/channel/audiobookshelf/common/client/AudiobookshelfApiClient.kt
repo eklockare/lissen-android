@@ -7,6 +7,9 @@ import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.Bookmark
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksItemResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.ServerStatusResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSearchResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSimilarResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.SimilarItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
@@ -164,6 +167,30 @@ interface AudiobookshelfApiClient {
     @Path("itemId") itemId: String,
     @Tag cacheable: Cacheable = Cacheable(),
   ): Response<BookResponse>
+
+  @GET("api/items/{itemId}/similar")
+  suspend fun fetchSimilarItems(
+    @Path("itemId") itemId: String,
+    @Query("limit") limit: Int,
+    @Tag cacheable: Cacheable = Cacheable(),
+  ): Response<SimilarItemsResponse>
+
+  @GET("api/discover/search")
+  suspend fun discoverSearch(
+    @Query("q") query: String,
+    @Query("limit") limit: Int = 20,
+  ): Response<DiscoverSearchResponse>
+
+  @GET("api/discover/books/{hcId}/similar")
+  suspend fun discoverSimilarBooks(
+    @Path("hcId") hcId: String,
+    @Query("limit") limit: Int,
+  ): Response<DiscoverSimilarResponse>
+
+  @POST("api/discover/books/{hcId}/want")
+  suspend fun discoverWantToRead(
+    @Path("hcId") hcId: String,
+  ): Response<Unit>
 
   @GET("api/items/{itemId}")
   suspend fun fetchPodcastEpisode(

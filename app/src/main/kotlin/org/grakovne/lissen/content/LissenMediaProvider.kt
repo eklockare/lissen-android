@@ -27,6 +27,7 @@ import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
 import org.grakovne.lissen.domain.PlaybackSessionSource
 import org.grakovne.lissen.domain.RecentBook
+import org.grakovne.lissen.domain.SimilarBook
 import org.grakovne.lissen.domain.UserAccount
 import org.grakovne.lissen.persistence.preferences.LibraryPreferences
 import org.grakovne.lissen.playback.service.calculateChapterIndex
@@ -184,6 +185,39 @@ class LissenMediaProvider
             .searchBooksByAuthors(libraryId = libraryId, query = query, limit = limit, excludeIds = excludeIds)
         }
       }
+
+    /** Similar books for a library item via the plus-fork proxy; remote only, never cached locally. */
+    suspend fun fetchSimilarBooks(
+      itemId: String,
+      limit: Int = MediaChannel.SIMILAR_DEFAULT_LIMIT,
+    ): OperationResult<List<SimilarBook>> {
+      Timber.d("Fetching similar books: itemId=$itemId, limit=$limit")
+      return providePreferredChannel().fetchSimilarBooks(itemId = itemId, limit = limit)
+    }
+
+    /** Free-text Hardcover search via the plus-fork proxy; remote only. */
+    suspend fun discoverSearch(
+      query: String,
+      limit: Int = MediaChannel.SIMILAR_DEFAULT_LIMIT,
+    ): OperationResult<List<SimilarBook>> {
+      Timber.d("Discover search: query='$query', limit=$limit")
+      return providePreferredChannel().discoverSearch(query = query, limit = limit)
+    }
+
+    /** Similar books for a Hardcover book via the plus-fork proxy; remote only. */
+    suspend fun fetchDiscoverSimilar(
+      hcId: String,
+      limit: Int = MediaChannel.SIMILAR_DEFAULT_LIMIT,
+    ): OperationResult<List<SimilarBook>> {
+      Timber.d("Fetching discover similar: hcId=$hcId, limit=$limit")
+      return providePreferredChannel().fetchDiscoverSimilar(hcId = hcId, limit = limit)
+    }
+
+    /** Adds a Hardcover book to Want to Read via the proxy; 503 when the server has no write key. */
+    suspend fun wantToRead(hcId: String): OperationResult<Unit> {
+      Timber.d("Want to read: hcId=$hcId")
+      return providePreferredChannel().wantToRead(hcId = hcId)
+    }
 
     suspend fun fetchBooks(
       libraryId: String,

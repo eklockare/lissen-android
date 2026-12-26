@@ -15,6 +15,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.converter.LocalSessionS
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.OfflineSessionRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.PlaybackSessionResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.RecentListeningResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.SimilarBooksResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.podcast.converter.PodcastOrderingRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.podcast.converter.PodcastPageResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.podcast.converter.PodcastResponseConverter
@@ -53,6 +54,7 @@ class PodcastAudiobookshelfChannel
     private val podcastResponseConverter: PodcastResponseConverter,
     private val podcastSearchItemsConverter: PodcastSearchItemsConverter,
     libraryPlaylistsResponseConverter: LibraryPlaylistsResponseConverter,
+    similarBooksResponseConverter: SimilarBooksResponseConverter,
   ) : AudiobookshelfChannel(
       hostProvider = hostProvider,
       dataRepository = dataRepository,
@@ -67,6 +69,7 @@ class PodcastAudiobookshelfChannel
       offlineSessionRequestConverter = offlineSessionRequestConverter,
       localSessionSyncResponseConverter = localSessionSyncResponseConverter,
       libraryPlaylistsResponseConverter = libraryPlaylistsResponseConverter,
+      similarBooksResponseConverter = similarBooksResponseConverter,
     ) {
     override fun getLibraryType() = LibraryType.PODCAST
 

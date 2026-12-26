@@ -19,6 +19,7 @@ import org.grakovne.lissen.domain.PagedItems
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.PlaybackSession
 import org.grakovne.lissen.domain.RecentBook
+import org.grakovne.lissen.domain.SimilarBook
 import org.grakovne.lissen.domain.asLibraryEntries
 import java.io.File
 
@@ -139,4 +140,29 @@ interface MediaChannel {
   suspend fun dropBookmark(bookmark: Bookmark): OperationResult<Unit>
 
   suspend fun createBookmark(request: CreateBookmarkRequest): OperationResult<Bookmark>
+
+  /** Similar books for an ABS item via the plus-fork proxy (GET /api/items/:id/similar). */
+  suspend fun fetchSimilarBooks(
+    itemId: String,
+    limit: Int = SIMILAR_DEFAULT_LIMIT,
+  ): OperationResult<List<SimilarBook>> = OperationResult.Error(OperationError.UnsupportedError)
+
+  /** Free-text Hardcover search via the proxy (GET /api/discover/search). */
+  suspend fun discoverSearch(
+    query: String,
+    limit: Int = SIMILAR_DEFAULT_LIMIT,
+  ): OperationResult<List<SimilarBook>> = OperationResult.Error(OperationError.UnsupportedError)
+
+  /** Similar books for a Hardcover book (GET /api/discover/books/:hcId/similar). */
+  suspend fun fetchDiscoverSimilar(
+    hcId: String,
+    limit: Int = SIMILAR_DEFAULT_LIMIT,
+  ): OperationResult<List<SimilarBook>> = OperationResult.Error(OperationError.UnsupportedError)
+
+  /** Adds the Hardcover book to Want to Read (POST /api/discover/books/:hcId/want); 503 without a write key. */
+  suspend fun wantToRead(hcId: String): OperationResult<Unit> = OperationResult.Error(OperationError.UnsupportedError)
+
+  companion object {
+    const val SIMILAR_DEFAULT_LIMIT = 20
+  }
 }

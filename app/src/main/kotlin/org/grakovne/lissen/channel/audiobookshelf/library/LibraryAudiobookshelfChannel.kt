@@ -23,6 +23,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.converter.LocalSessionS
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.OfflineSessionRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.PlaybackSessionResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.RecentListeningResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.SimilarBooksResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.BookResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryFilteringRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.library.converter.LibraryOrderingRequestConverter
@@ -68,6 +69,7 @@ class LibraryAudiobookshelfChannel
     private val bookResponseConverter: BookResponseConverter,
     private val librarySearchItemsConverter: LibrarySearchItemsConverter,
     libraryPlaylistsResponseConverter: LibraryPlaylistsResponseConverter,
+    similarBooksResponseConverter: SimilarBooksResponseConverter,
   ) : AudiobookshelfChannel(
       hostProvider = hostProvider,
       dataRepository = repository,
@@ -82,6 +84,7 @@ class LibraryAudiobookshelfChannel
       localSessionSyncResponseConverter = localSessionSyncResponseConverter,
       libraryResponseConverter = libraryResponseConverter,
       libraryPlaylistsResponseConverter = libraryPlaylistsResponseConverter,
+      similarBooksResponseConverter = similarBooksResponseConverter,
     ) {
     private val concurrentFetchSemaphore = Semaphore(MAX_CONCURRENT_FETCH)
 

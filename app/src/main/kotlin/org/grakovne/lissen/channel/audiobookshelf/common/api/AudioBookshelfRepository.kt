@@ -15,6 +15,9 @@ import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.Bookmark
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksItemResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.ServerStatusResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSearchResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSimilarResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.SimilarItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
@@ -215,6 +218,44 @@ class AudioBookshelfRepository
         )
       }
 
+    suspend fun fetchSimilarItems(
+      itemId: String,
+      limit: Int,
+    ): OperationResult<SimilarItemsResponse> =
+      audioBookShelfApiService.makeRequest {
+        it.fetchSimilarItems(
+          itemId = itemId,
+          limit = limit,
+        )
+      }
+
+    suspend fun discoverSearch(
+      query: String,
+      limit: Int = DISCOVER_DEFAULT_LIMIT,
+    ): OperationResult<DiscoverSearchResponse> =
+      audioBookShelfApiService.makeRequest {
+        it.discoverSearch(
+          query = query,
+          limit = limit,
+        )
+      }
+
+    suspend fun discoverSimilarBooks(
+      hcId: String,
+      limit: Int,
+    ): OperationResult<DiscoverSimilarResponse> =
+      audioBookShelfApiService.makeRequest {
+        it.discoverSimilarBooks(
+          hcId = hcId,
+          limit = limit,
+        )
+      }
+
+    suspend fun discoverWantToRead(hcId: String): OperationResult<Unit> =
+      audioBookShelfApiService.makeRequest {
+        it.discoverWantToRead(hcId = hcId)
+      }
+
     suspend fun fetchBookmarks(libraryItemId: String): OperationResult<BookmarksResponse> =
       audioBookShelfApiService
         .makeRequest<BookmarksResponse> { it.fetchBookmarksForItem(libraryItemId) }
@@ -384,5 +425,6 @@ class AudioBookshelfRepository
       private const val CHUNK_BYTES = 64L * 1024L
       private const val DISK_CHECK_INTERVAL = 16L * 1024L * 1024L
       private const val MIN_FREE_BYTES = 100L * 1024L * 1024L
+      const val DISCOVER_DEFAULT_LIMIT = 20
     }
   }

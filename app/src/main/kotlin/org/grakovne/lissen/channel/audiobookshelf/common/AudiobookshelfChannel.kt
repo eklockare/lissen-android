@@ -19,6 +19,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.converter.LocalSessionS
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.OfflineSessionRequestConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.PlaybackSessionResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.RecentListeningResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.SimilarBooksResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.DeviceInfo
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.LocalSessionSyncRequest
 import org.grakovne.lissen.channel.audiobookshelf.common.model.playback.PlaybackStartRequest
@@ -36,6 +37,7 @@ import org.grakovne.lissen.domain.OfflineSessionSyncResult
 import org.grakovne.lissen.domain.PagedItems
 import org.grakovne.lissen.domain.PlaybackProgress
 import org.grakovne.lissen.domain.RecentBook
+import org.grakovne.lissen.domain.SimilarBook
 import org.grakovne.lissen.persistence.preferences.LibraryPreferences
 import java.io.File
 
@@ -53,6 +55,7 @@ abstract class AudiobookshelfChannel(
   private val offlineSessionRequestConverter: OfflineSessionRequestConverter,
   private val localSessionSyncResponseConverter: LocalSessionSyncResponseConverter,
   private val libraryPlaylistsResponseConverter: LibraryPlaylistsResponseConverter,
+  private val similarBooksResponseConverter: SimilarBooksResponseConverter,
 ) : MediaChannel {
   override suspend fun provideDownloadClient(): OkHttpClient? = dataRepository.provideHttpClient()
 
@@ -182,6 +185,32 @@ abstract class AudiobookshelfChannel(
     dataRepository
       .fetchServerStatus()
       .map { it.serverVersion }
+
+  override suspend fun fetchSimilarBooks(
+    itemId: String,
+    limit: Int,
+  ): OperationResult<List<SimilarBook>> =
+    dataRepository
+      .fetchSimilarItems(itemId = itemId, limit = limit)
+      .map { similarBooksResponseConverter.apply(it.similar) }
+
+  override suspend fun discoverSearch(
+    query: String,
+    limit: Int,
+  ): OperationResult<List<SimilarBook>> =
+    dataRepository
+      .discoverSearch(query = query, limit = limit)
+      .map { similarBooksResponseConverter.apply(it.results) }
+
+  override suspend fun fetchDiscoverSimilar(
+    hcId: String,
+    limit: Int,
+  ): OperationResult<List<SimilarBook>> =
+    dataRepository
+      .discoverSimilarBooks(hcId = hcId, limit = limit)
+      .map { similarBooksResponseConverter.apply(it.similar) }
+
+  override suspend fun wantToRead(hcId: String): OperationResult<Unit> = dataRepository.discoverWantToRead(hcId = hcId)
 
   protected fun getClientName() = "Lissen App ${BuildConfig.VERSION_NAME}"
 
