@@ -20,5 +20,5 @@ class LibraryFilteringRequestConverterTest {
     assertNull(converter.apply(preferences(hideCompleted = false)))
   }
 
-  private fun preferences(hideCompleted: Boolean): LibraryPreferences = mockk { every { getHideCompleted() } returns hideCompleted }
+  private fun preferences(hideCompleted: Boolean): LibraryPreferences = mockk { every { getHideCompleted() } returns hideCompleted; every { getSelectedTag() } returns null }
 }

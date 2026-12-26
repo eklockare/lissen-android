@@ -12,7 +12,7 @@ class LibraryFilteringRequestConverter
   @Inject
   constructor() {
     fun apply(preferences: LibraryPreferences): String? {
-      val selectedTag = preferences.getSelectedTag()
+      val selectedTag = preferences.getSelectedTag()?.takeIf { it.isNotBlank() }
       if (selectedTag != null) {
         val encoded = Base64.encodeToString(selectedTag.toByteArray(), Base64.NO_WRAP)
         return "tags.$encoded"

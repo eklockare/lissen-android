@@ -1,6 +1,7 @@
 package org.grakovne.lissen.ui.adaptive.tv.library
 
 import androidx.annotation.Keep
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +68,7 @@ sealed interface TvProgressState {
  *
  * Books only: a podcast keeps its progress per episode.
  */
+@OptIn(UnstableApi::class)
 @Singleton
 class TvItemProgressActions
   @Inject

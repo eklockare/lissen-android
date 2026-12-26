@@ -259,10 +259,10 @@ internal fun tvEndsAt(
 ): Long? =
   when {
     playbackSeconds <= 0.0 -> null
-    else -> nowMillis + (playbackSeconds / speed.coerceAtLeast(MIN_SPEED) * 1_000).toLong()
+    else -> nowMillis + (playbackSeconds / speed.toDouble().coerceAtLeast(MIN_SPEED) * 1_000).toLong()
   }
 
-private const val MIN_SPEED = 0.1f
+private const val MIN_SPEED = 0.1
 
 /** Bottom right of the scrim: when the book and the chapter end, and when the sleep timer stops. */
 @Composable

@@ -1,6 +1,7 @@
 package org.grakovne.lissen.ui.adaptive.tv.sync
 
 import androidx.compose.runtime.Composable
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.EntryPoint
@@ -28,6 +29,7 @@ import javax.inject.Singleton
  * push then uploads the — possibly just pulled — playing position, so the
  * most recent change wins in both directions.
  */
+@OptIn(UnstableApi::class)
 @Singleton
 class TvProgressSyncCoordinator
   @Inject

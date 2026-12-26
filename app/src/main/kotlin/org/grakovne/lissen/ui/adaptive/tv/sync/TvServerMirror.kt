@@ -1,6 +1,7 @@
 package org.grakovne.lissen.ui.adaptive.tv.sync
 
 import androidx.compose.runtime.Composable
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.EntryPoint
@@ -88,6 +89,7 @@ internal fun mirroredPosition(
  * The local lists come from read-only queries, because the shared DAOs have no "all rows"
  * query and the fork does not change shared files. All writes go through the DAOs.
  */
+@OptIn(UnstableApi::class)
 @Singleton
 class TvServerMirror
   @Inject
