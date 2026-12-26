@@ -126,6 +126,10 @@
     <string name="timer_title">Sleep Timer</string>
     <string name="player_screen_timer_navigation">Timer</string>
     <string name="chapter_search_hint">Search by chapter title</string>
+    <string name="chapter_list_sort_ascending">Sort: ascending</string>
+    <string name="chapter_list_sort_descending">Sort: descending</string>
+    <string name="chapter_list_locate_current">Locate current chapter</string>
+    <string name="chapter_list_search_hint">Search chapters (number or name)</string>
     <string name="widget_placeholder_text">Click to open the app</string>
     <string name="player_state_widget_label">Now playing</string>
     <string name="player_cover_widget_label">Now playing (cover)</string>
