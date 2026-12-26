@@ -37,7 +37,7 @@ data class CollapsedSeries(
 data class Media(
   val numChapters: Int?,
   val metadata: LibraryMetadata,
-  val tags: List<String>?,
+  val tags: List<String>? = null,
 )
 
 @Keep

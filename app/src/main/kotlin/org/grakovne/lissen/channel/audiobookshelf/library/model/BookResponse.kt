@@ -34,7 +34,7 @@ data class LibraryMetadataResponse(
   val description: String?,
   val publisher: String?,
   val publishedYear: String?,
-  val tags: List<String>?,
+  val tags: List<String>? = null,
 )
 
 @Keep

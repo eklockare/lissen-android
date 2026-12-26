@@ -15,6 +15,7 @@ import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.MediaProgress
 import org.grakovne.lissen.domain.PlaybackSession
 import org.grakovne.lissen.persistence.preferences.SessionPreferences
+import org.grakovne.lissen.cast.ActivePlayer
 import org.grakovne.lissen.playback.service.PlaybackService.Companion.CHAPTER_START_MS
 import org.grakovne.lissen.playback.service.PlaybackSynchronizationService
 import org.junit.Assert.assertEquals
@@ -63,7 +64,7 @@ class ForegroundRefreshAcceptanceTest : RealPlayerTest() {
     val sessionPreferences = mockk<SessionPreferences>()
     every { sessionPreferences.getDeviceId() } returns "device"
 
-    foregroundSync = PlaybackSynchronizationService(player, mediaProvider, sessionPreferences, syncState)
+    foregroundSync = PlaybackSynchronizationService(ActivePlayer(player), mediaProvider, sessionPreferences, syncState)
   }
 
   @Test

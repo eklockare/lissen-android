@@ -1,7 +1,7 @@
 package org.grakovne.lissen.ui.adaptive.tv.player
 
 import androidx.compose.ui.unit.dp
-import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
+import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.ui.extensions.formatTime
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -80,7 +80,7 @@ class TvPlayerLogicTest {
       assertEquals(15, (nextTimerOption(null) as DurationTimerOption).duration)
       assertEquals(30, (nextTimerOption(DurationTimerOption(15)) as DurationTimerOption).duration)
       assertNull(nextTimerOption(DurationTimerOption(60)))
-      assertNull(nextTimerOption(CurrentEpisodeTimerOption))
+      assertNull(nextTimerOption(ChaptersTimerOption))
     }
   }
 
