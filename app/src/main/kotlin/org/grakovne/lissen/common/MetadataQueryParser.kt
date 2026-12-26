@@ -161,7 +161,13 @@ object MetadataQueryParser {
 
     val selections =
       MetadataFilterGroup.entries.mapNotNull { group ->
-        perGroup[group]?.let { (operator, slugs) -> MetadataGroupSelection(group, slugs.toSet(), operator ?: group.defaultOperator) }
+        perGroup[group]?.let { (operator, slugs) ->
+          // A lone term serializes plainly (its operator is not representable in the text), so
+          // canonicalize single-value groups to the default operator; the operator makes no
+          // difference for one value, and this keeps the chips->text->chips round-trip stable.
+          val effectiveOperator = if (slugs.size == 1) group.defaultOperator else operator ?: group.defaultOperator
+          MetadataGroupSelection(group, slugs.toSet(), effectiveOperator)
+        }
       }
 
     return rootOperator to selections

@@ -28,13 +28,19 @@ class MetadataTagSearchTest {
       results[MetadataFilterGroup.GENRE],
     )
     assertEquals(listOf(MetadataTagValue("violence", "Violence")), results[MetadataFilterGroup.CONTENT_WARNING])
-    assertEquals(listOf(MetadataTagValue("classic", "classic")), results[MetadataFilterGroup.TAGS])
+    assertEquals(
+      listOf(MetadataTagValue("classic", "classic"), MetadataTagValue("favourite", "Favourite")),
+      results[MetadataFilterGroup.TAGS],
+    )
     assertTrue(results[MetadataFilterGroup.MOOD].isNullOrEmpty())
   }
 
   @Test
   fun `matching is case-insensitive on slug and label`() {
-    assertEquals(listOf(MetadataTagValue("fiction", "Fiction")), MetadataTagSearch.search("FICTION", available)[MetadataFilterGroup.GENRE])
+    assertEquals(
+      listOf(MetadataTagValue("fiction", "Fiction"), MetadataTagValue("science_fiction", "Science Fiction")),
+      MetadataTagSearch.search("FICTION", available)[MetadataFilterGroup.GENRE],
+    )
     assertEquals(
       listOf(MetadataTagValue("favourite", "Favourite")),
       MetadataTagSearch.search("FAVOURITE", available)[MetadataFilterGroup.TAGS],
