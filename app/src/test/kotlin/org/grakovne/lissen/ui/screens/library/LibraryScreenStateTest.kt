@@ -42,11 +42,11 @@ class LibraryScreenStateTest {
       }
     val ids = setOf("genre-Fiction", "series-123")
 
-    val saved: List<String> = stringSetSaver.run { with(scope) { save(ids) } }
-    assertEquals(ids, stringSetSaver.restore(saved))
+    val saved: List<String>? = stringSetSaver.run { with(scope) { save(ids) } }
+    assertEquals(ids, stringSetSaver.restore(saved!!))
 
-    val savedEmpty: List<String> = stringSetSaver.run { with(scope) { save(emptySet()) } }
-    assertEquals(emptySet<String>(), stringSetSaver.restore(savedEmpty))
+    val savedEmpty: List<String>? = stringSetSaver.run { with(scope) { save(emptySet()) } }
+    assertEquals(emptySet<String>(), stringSetSaver.restore(savedEmpty!!))
   }
 
   @Test
