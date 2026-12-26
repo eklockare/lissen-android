@@ -1,6 +1,7 @@
+@file:Suppress("UnsafeOptInUsageError")
+
 package org.grakovne.lissen.ui.adaptive.tv.library
 
-@file:Suppress("UnsafeOptInUsageError")
 
 import androidx.annotation.Keep
 import androidx.compose.runtime.Composable

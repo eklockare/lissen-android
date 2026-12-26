@@ -1,6 +1,7 @@
+@file:Suppress("UnsafeOptInUsageError")
+
 package org.grakovne.lissen.ui.adaptive.tv.sync
 
-@file:Suppress("UnsafeOptInUsageError")
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable

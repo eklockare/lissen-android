@@ -1,6 +1,7 @@
+@file:Suppress("UnsafeOptInUsageError")
+
 package org.grakovne.lissen.ui.adaptive.tv
 
-@file:Suppress("UnsafeOptInUsageError")
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
