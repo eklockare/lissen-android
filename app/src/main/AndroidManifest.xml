@@ -89,13 +89,25 @@
         <service
             android:name=".playback.service.PlaybackService"
             android:exported="true"
+            android:permission="android.permission.BIND_MEDIA_BROWSER_SERVICE"
             android:foregroundServiceType="mediaPlayback">
+        
+            <!-- Media3 service -->
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
             </intent-filter>
+        
+            <!-- Android Auto support -->
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        
+            <meta-data
+                android:name="android.media.browse_service"
+                android:resource="@xml/automotive_app_desc" />
         </service>
 
         <receiver
