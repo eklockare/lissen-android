@@ -1,0 +1,270 @@
+package org.grakovne.lissen.common
+
+import org.grakovne.lissen.domain.Book
+
+/**
+ * Recursive-descent parser for the library metadata query box, e.g.
+ * `mood=sad AND mood=tense AND (genre=fiction OR genre=mystery)`.
+ *
+ * Grammar (NOT binds tightest, then AND, then OR; parentheses override):
+ *   orExpr  := andExpr (OR andExpr)*
+ *   andExpr := unary (AND unary)*
+ *   unary   := NOT unary | primary
+ *   primary := '(' orExpr ')' | term
+ *   term    := property '=' value   (value bare or "double quoted"; matched against tag slugs, case-insensitive)
+ *
+ * Properties: mood, genre, cw (alias contentwarning). Keywords AND/OR/NOT are case-insensitive.
+ * No eval() of raw input: the query is parsed into a small AST and evaluated against a book's tags.
+ *
+ * Deliberately dependency-free: exp4j has no `property=value` syntax (no `=` operator, equality lives in
+ * an extras artifact), so supporting it would mean writing this same tokenizer anyway to rewrite terms
+ * into boolean variables — plus a new runtime dependency and R8 keep rules. Not worth it at this size.
+ */
+object MetadataQueryParser {
+  sealed interface Expression {
+    fun evaluate(book: Book): Boolean
+
+    data class Term(
+      val group: MetadataFilterGroup,
+      val valueSlug: String,
+    ) : Expression {
+      override fun evaluate(book: Book): Boolean = book.tagsOf(group).any { it.toTagSlug() == valueSlug }
+    }
+
+    data class Not(
+      val expression: Expression,
+    ) : Expression {
+      override fun evaluate(book: Book): Boolean = !expression.evaluate(book)
+    }
+
+    data class And(
+      val left: Expression,
+      val right: Expression,
+    ) : Expression {
+      override fun evaluate(book: Book): Boolean = left.evaluate(book) && right.evaluate(book)
+    }
+
+    data class Or(
+      val left: Expression,
+      val right: Expression,
+    ) : Expression {
+      override fun evaluate(book: Book): Boolean = left.evaluate(book) || right.evaluate(book)
+    }
+  }
+
+  sealed interface ParseResult
+
+  /** [expression] is null for a blank query, which matches everything. */
+  data class Valid(
+    val expression: Expression?,
+  ) : ParseResult
+
+  data class Invalid(
+    val error: String,
+  ) : ParseResult
+
+  fun parse(input: String): ParseResult {
+    val tokens = tokenize(input)
+    if (tokens.error != null) return Invalid(tokens.error)
+    if (tokens.value.isEmpty()) return Valid(null)
+
+    val parser = Parser(tokens.value)
+    val expression = parser.parseOr() ?: return Invalid(parser.error)
+    if (!parser.atEnd()) return Invalid("unexpected ${parser.peek()}")
+
+    return Valid(expression)
+  }
+
+  private sealed interface Token {
+    data object LeftParen : Token
+
+    data object RightParen : Token
+
+    data object And : Token
+
+    data object Or : Token
+
+    data object Not : Token
+
+    data class Term(
+      val group: MetadataFilterGroup,
+      val valueSlug: String,
+      val rawValue: String,
+    ) : Token
+  }
+
+  private class TokenizeResult(
+    val value: List<Token>,
+    val error: String?,
+  )
+
+  private fun tokenize(input: String): TokenizeResult {
+    val tokens = mutableListOf<Token>()
+    var i = 0
+
+    while (i < input.length) {
+      val c = input[i]
+      when {
+        c.isWhitespace() -> {
+          i++
+        }
+
+        c == '(' -> {
+          tokens += Token.LeftParen
+          i++
+        }
+
+        c == ')' -> {
+          tokens += Token.RightParen
+          i++
+        }
+
+        else -> {
+          // A bare word runs until whitespace or a parenthesis; double quotes inside it (only valid
+          // as the value of property="...") may contain spaces and are inlined without the quotes.
+          val word = StringBuilder()
+          while (i < input.length) {
+            val c = input[i]
+            if (c.isWhitespace() || c == '(' || c == ')') break
+            if (c == '"') {
+              val end = input.indexOf('"', i + 1)
+              if (end == -1) return TokenizeResult(tokens, "unterminated quoted value")
+              word.append(input, i + 1, end)
+              i = end + 1
+              continue
+            }
+            word.append(c)
+            i++
+          }
+          val token = wordToken(word.toString())
+          if (token.error != null) return TokenizeResult(tokens, token.error)
+          tokens += token.value
+        }
+      }
+    }
+
+    return TokenizeResult(tokens, null)
+  }
+
+  private class WordResult(
+    val value: Token,
+    val error: String?,
+  )
+
+  /** A bare word is an operator keyword, or a `property=value` term. Anything else is invalid. */
+  private fun wordToken(word: String): WordResult {
+    when (word.uppercase()) {
+      "AND" -> return WordResult(Token.And, null)
+      "OR" -> return WordResult(Token.Or, null)
+      "NOT" -> return WordResult(Token.Not, null)
+    }
+
+    val eq = word.indexOf('=')
+    if (eq <= 0) {
+      return WordResult(Token.And, "expected property=value or AND/OR/NOT, got '$word'")
+    }
+
+    val property = word.substring(0, eq)
+    val value = word.substring(eq + 1)
+    if (value.isEmpty()) return WordResult(Token.And, "missing value after '$property='")
+
+    val group = MetadataFilterGroup.fromPropertyName(property)
+    if (group == null) return WordResult(Token.And, "unknown property '$property' (use mood, genre or cw)")
+
+    return WordResult(Token.Term(group, value.toTagSlug(), value), null)
+  }
+
+  private class Parser(
+    private val tokens: List<Token>,
+  ) {
+    var error: String = ""
+    private var pos = 0
+
+    fun atEnd(): Boolean = pos >= tokens.size
+
+    fun peek(): String =
+      when (val token = tokens.getOrNull(pos)) {
+        null -> "end of query"
+        Token.LeftParen -> "'('"
+        Token.RightParen -> "')'"
+        Token.And -> "AND"
+        Token.Or -> "OR"
+        Token.Not -> "NOT"
+        is Token.Term -> "${token.group.propertyNames.first()}=${token.rawValue}"
+      }
+
+    private fun consume() {
+      if (pos < tokens.size) pos++
+    }
+
+    fun parseOr(): Expression? {
+      var left = parseAnd() ?: return null
+      while (peekIs<Token.Or>()) {
+        consume()
+        val right = parseAnd() ?: return null
+        left = Expression.Or(left, right)
+      }
+      return left
+    }
+
+    private fun parseAnd(): Expression? {
+      var left = parseUnary() ?: return null
+      while (peekIs<Token.And>()) {
+        consume()
+        val right = parseUnary() ?: return null
+        left = Expression.And(left, right)
+      }
+      return left
+    }
+
+    private fun parseUnary(): Expression? {
+      if (peekIs<Token.Not>()) {
+        consume()
+        val inner = parseUnary() ?: return null
+        return Expression.Not(inner)
+      }
+      return parsePrimary()
+    }
+
+    private fun parsePrimary(): Expression? =
+      when (val token = tokens.getOrNull(pos)) {
+        Token.LeftParen -> {
+          consume()
+          val inner = parseOr() ?: return null
+          if (!peekIs<Token.RightParen>()) {
+            error = "expected ')' but found ${peek()}"
+            return null
+          }
+          consume()
+          inner
+        }
+
+        is Token.Term -> {
+          consume()
+          Expression.Term(token.group, token.valueSlug)
+        }
+
+        Token.RightParen -> {
+          error = "unexpected ')'"
+          null
+        }
+
+        Token.And, Token.Or -> {
+          error = "expected a term or '(' but found ${peek()}"
+          null
+        }
+
+        Token.Not -> {
+          error = "unexpected NOT"
+          null
+        }
+
+        null -> {
+          error = "unexpected end of query"
+          null
+        }
+      }
+
+    private inline fun <reified T : Token> peekIs(): Boolean = tokens.getOrNull(pos) is T
+  }
+}

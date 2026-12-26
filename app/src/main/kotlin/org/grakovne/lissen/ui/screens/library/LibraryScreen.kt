@@ -754,6 +754,11 @@ fun LibraryScreen(
         refreshContent(showPullRefreshing = false)
         coroutineScope.launch { libraryListState.scrollToItem(0) }
       },
+      onMetadataFilterChanged = {
+        resetGroupExpansion()
+        refreshContent(showPullRefreshing = false)
+        coroutineScope.launch { libraryListState.scrollToItem(0) }
+      },
       onViewSettingsChanged = { settings ->
         if (settings != viewSettings) collapseGroups(animate = false)
         settingsViewModel.preferLibraryViewSettings(settings)

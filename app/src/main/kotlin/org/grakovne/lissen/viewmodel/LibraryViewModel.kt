@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import org.grakovne.lissen.common.MetadataFilterGroup
+import org.grakovne.lissen.common.MetadataTagValue
 import org.grakovne.lissen.common.sortedBySeriesPosition
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.Book
@@ -59,6 +61,10 @@ class LibraryViewModel
 
     private val _groups = MutableStateFlow(LibraryGroupsState())
     val groups: StateFlow<LibraryGroupsState> = _groups.asStateFlow()
+
+    // Union of metadata tags over the books loaded by the current library pager; feeds the quick-settings chips.
+    private val _availableMetadata = MutableStateFlow<Map<MetadataFilterGroup, List<MetadataTagValue>>>(emptyMap())
+    val availableMetadata: StateFlow<Map<MetadataFilterGroup, List<MetadataTagValue>>> = _availableMetadata.asStateFlow()
 
     private val prefetchSemaphore = Semaphore(MAX_CONCURRENT_PREFETCH)
 
@@ -104,8 +110,10 @@ class LibraryViewModel
       Pager(
         config = pageConfig,
         pagingSourceFactory = {
-          val source = LibraryDefaultPagingSource(preferences, mediaChannel) { _totalCount.value = it }
-          source
+          _availableMetadata.value = emptyMap()
+          LibraryDefaultPagingSource(preferences, mediaChannel, { tags -> _availableMetadata.value = tags }) {
+            _totalCount.value = it
+          }
         },
       ).flow.cachedIn(viewModelScope)
     }

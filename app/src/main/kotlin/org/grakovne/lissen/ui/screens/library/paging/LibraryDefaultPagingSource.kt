@@ -8,15 +8,23 @@ import org.grakovne.lissen.common.LibraryOrderingDirection
 import org.grakovne.lissen.common.LibraryOrderingOption
 import org.grakovne.lissen.common.LibraryPagingException
 import org.grakovne.lissen.common.LibraryPagingSource
+import org.grakovne.lissen.common.MetadataFilterGroup
+import org.grakovne.lissen.common.MetadataFilterState
+import org.grakovne.lissen.common.MetadataTagValue
 import org.grakovne.lissen.content.LissenMediaProvider
+import org.grakovne.lissen.domain.Book
 import org.grakovne.lissen.domain.LibraryEntry
 import org.grakovne.lissen.persistence.preferences.LibraryPreferences
 
 class LibraryDefaultPagingSource(
   private val preferences: LibraryPreferences,
   private val mediaChannel: LissenMediaProvider,
+  private val onLoadedMetadataChanged: (Map<MetadataFilterGroup, List<MetadataTagValue>>) -> Unit = {},
   onTotalCountChanged: (Int) -> Unit,
 ) : LibraryPagingSource<LibraryEntry>(onTotalCountChanged) {
+  // Union of the tags seen in this source instance's pages; feeds the filter chips in quick settings.
+  private val loadedBooks = mutableListOf<Book>()
+
   override fun getRefreshKey(state: PagingState<Int, LibraryEntry>) =
     state
       .anchorPosition
@@ -52,10 +60,11 @@ class LibraryDefaultPagingSource(
           val prevKey = if (result.currentPage == 0) null else result.currentPage - 1
 
           onTotalCountChanged.invoke(result.totalItems)
+          reportLoadedMetadata(result.items)
 
           LoadResult.Page(
             // Local-only rating filter: the offline cache keeps no ratings, so it would hide everything.
-            data = filterByRating(result.items),
+            data = filterByMetadata(filterByRating(result.items)),
             prevKey = prevKey,
             nextKey = nextPage,
           )
@@ -81,9 +90,11 @@ class LibraryDefaultPagingSource(
     ).fold(
       onSuccess = { entries ->
         onTotalCountChanged.invoke(entries.size)
+        reportLoadedMetadata(entries)
 
         LoadResult.Page(
-          data = filterByRating(sortByRating(entries, ordering)),
+          // Metadata tags filter the fetched list before the local rating sort runs.
+          data = filterByRating(sortByRating(filterByMetadata(entries), ordering)),
           prevKey = null,
           nextKey = null,
         )
@@ -155,6 +166,22 @@ class LibraryDefaultPagingSource(
             (minimumAudibleRating <= 0.0 || (entry.book.audibleRating?.averageRating ?: 0.0) >= minimumAudibleRating)
         )
     }
+  }
+
+  // Group headers (series, authors, ...) carry no tags and stay visible, same as with the rating filter.
+  private fun filterByMetadata(entries: List<LibraryEntry>): List<LibraryEntry> {
+    val filter = preferences.getMetadataFilter()
+
+    // The offline cache stores no moods/content warnings, so the filter would hide everything there.
+    if (filter.isEmpty() || preferences.isForceCache()) return entries
+
+    val predicate = filter.compiledPredicate()
+    return entries.filter { entry -> entry !is LibraryEntry.BookEntry || predicate(entry.book) }
+  }
+
+  private fun reportLoadedMetadata(entries: List<LibraryEntry>) {
+    loadedBooks += entries.mapNotNull { (it as? LibraryEntry.BookEntry)?.book }
+    onLoadedMetadataChanged.invoke(MetadataFilterState.availableValues(loadedBooks))
   }
 
   private companion object {

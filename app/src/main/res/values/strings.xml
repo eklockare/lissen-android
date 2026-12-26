@@ -76,6 +76,19 @@
     <string name="library_quick_settings_audible_rating_title">Minimum Audible rating</string>
     <string name="library_quick_settings_rating_any">Any</string>
     <string name="library_quick_settings_rating_option">%1$.1f★+</string>
+    <string name="library_quick_settings_metadata_filter_title">Metadata filters</string>
+    <string name="library_quick_settings_metadata_filter_any">Any</string>
+    <string name="library_quick_settings_metadata_filter_summary">%1$d selected%2$s</string>
+    <string name="library_metadata_filter_combine_groups">Combine groups with</string>
+    <string name="library_metadata_filter_and">AND</string>
+    <string name="library_metadata_filter_or">OR</string>
+    <string name="library_metadata_filter_mood">Mood</string>
+    <string name="library_metadata_filter_genre">Genre</string>
+    <string name="library_metadata_filter_content_warning">Content warning</string>
+    <string name="library_metadata_filter_query_label">Query</string>
+    <string name="library_metadata_filter_query_hint">mood=sad AND (genre=fiction OR genre=mystery) — ANDed with the selected chips</string>
+    <string name="library_metadata_filter_query_error">Invalid query: %1$s</string>
+    <string name="library_metadata_filter_no_values">No tags in the loaded books</string>
     <string name="the_library_is_empty">The library is empty</string>
     <string name="no_playlists_yet">No playlists yet</string>
     <string name="the_offline_library_is_empty">No saved books yet</string>

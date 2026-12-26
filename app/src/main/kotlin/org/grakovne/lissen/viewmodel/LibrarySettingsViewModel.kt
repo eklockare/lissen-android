@@ -14,6 +14,10 @@ import kotlinx.coroutines.launch
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.common.LibraryOrderingConfiguration
+import org.grakovne.lissen.common.MetadataFilterGroup
+import org.grakovne.lissen.common.MetadataFilterOperator
+import org.grakovne.lissen.common.MetadataFilterState
+import org.grakovne.lissen.common.MetadataQueryParser
 import org.grakovne.lissen.common.effectiveIn
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.Library
@@ -49,6 +53,9 @@ class LibrarySettingsViewModel
 
     val minimumAudibleRating: StateFlow<Double> =
       library.minimumAudibleRatingFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getMinimumAudibleRating())
+
+    val metadataFilter: StateFlow<MetadataFilterState> =
+      library.metadataFilterFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getMetadataFilter())
 
     val libraryViewSettings: StateFlow<LibraryViewSettings> =
       library.libraryViewSettingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, library.getLibraryViewSettings())
@@ -107,6 +114,48 @@ class LibrarySettingsViewModel
       Timber.d("User action: preferMinimumAudibleRating $value")
       library.saveMinimumAudibleRating(value)
     }
+
+    fun preferMetadataFilter(filter: MetadataFilterState) {
+      Timber.d("User action: preferMetadataFilter $filter")
+      library.saveMetadataFilter(filter)
+    }
+
+    fun toggleMetadataValue(
+      group: MetadataFilterGroup,
+      slug: String,
+    ) {
+      val current = library.getMetadataFilter()
+      val selection = current.selectionOf(group)
+      val values = if (slug in selection.values) selection.values - slug else selection.values + slug
+      preferMetadataFilter(current.withSelection(group, values))
+    }
+
+    fun setMetadataGroupOperator(
+      group: MetadataFilterGroup,
+      operator: MetadataFilterOperator,
+    ) {
+      preferMetadataFilter(library.getMetadataFilter().withGroupOperator(group, operator))
+    }
+
+    fun setMetadataGroupsOperator(operator: MetadataFilterOperator) {
+      preferMetadataFilter(library.getMetadataFilter().copy(groupsOperator = operator))
+    }
+
+    /**
+     * Persists the query only when it parses (or is blank); returns whether it was applied.
+     * An invalid query keeps the previously stored one, so the library never hides everything by accident.
+     */
+    fun preferMetadataQuery(query: String): Boolean =
+      when (MetadataQueryParser.parse(query)) {
+        is MetadataQueryParser.Valid -> {
+          preferMetadataFilter(library.getMetadataFilter().copy(query = query.trim()))
+          true
+        }
+
+        is MetadataQueryParser.Invalid -> {
+          false
+        }
+      }
 
     fun preferLibraryViewSettings(settings: LibraryViewSettings) {
       Timber.d("User action: preferLibraryViewSettings $settings")

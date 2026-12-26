@@ -22,6 +22,9 @@ class LibrarySearchItemsConverter
             author = it.media.metadata.authorName,
             serverRating = it.serverRating,
             audibleRating = it.audibleRating,
+            genres = it.media.metadata.genres ?: emptyList(),
+            moods = it.media.metadata.moods ?: emptyList(),
+            contentWarnings = it.media.metadata.contentWarnings ?: emptyList(),
           )
         }
   }

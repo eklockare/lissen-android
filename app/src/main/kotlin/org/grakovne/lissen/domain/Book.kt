@@ -27,4 +27,8 @@ data class Book(
   val author: String?,
   val serverRating: ServerRating? = null,
   val audibleRating: AudibleRating? = null,
+  // Sent by the plus-fork under media.metadata; absent on stock servers and in the offline cache.
+  val genres: List<String> = emptyList(),
+  val moods: List<String> = emptyList(),
+  val contentWarnings: List<String> = emptyList(),
 )

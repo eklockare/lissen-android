@@ -46,4 +46,7 @@ data class LibraryMetadata(
   val subtitle: String?,
   val seriesName: String?,
   val authorName: String?,
+  val genres: List<String>? = null,
+  val moods: List<String>? = null,
+  val contentWarnings: List<String>? = null,
 )

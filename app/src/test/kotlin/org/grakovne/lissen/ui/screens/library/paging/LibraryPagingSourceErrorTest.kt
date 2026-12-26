@@ -13,6 +13,7 @@ import org.grakovne.lissen.common.LibraryOrderingConfiguration
 import org.grakovne.lissen.common.LibraryOrderingDirection
 import org.grakovne.lissen.common.LibraryOrderingOption
 import org.grakovne.lissen.common.LibraryPagingException
+import org.grakovne.lissen.common.MetadataFilterState
 import org.grakovne.lissen.content.LissenMediaProvider
 import org.grakovne.lissen.domain.AudibleRating
 import org.grakovne.lissen.domain.Book
@@ -34,6 +35,7 @@ class LibraryPagingSourceErrorTest {
       every { getLibraryOrdering() } returns LibraryOrderingConfiguration.default
       every { getMinimumRating() } returns 0.0
       every { getMinimumAudibleRating() } returns 0.0
+      every { getMetadataFilter() } returns MetadataFilterState()
       every { isForceCache() } returns false
     }
 

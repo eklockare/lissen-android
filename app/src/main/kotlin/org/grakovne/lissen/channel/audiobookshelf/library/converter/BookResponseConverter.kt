@@ -100,6 +100,8 @@ class BookResponseConverter
           item.media.metadata.narrators
             ?.joinToString(separator = ", "),
         genres = item.media.metadata.genres ?: emptyList(),
+        moods = item.media.metadata.moods ?: emptyList(),
+        contentWarnings = item.media.metadata.contentWarnings ?: emptyList(),
         files = files,
         chapters = chapters,
         libraryId = item.libraryId,

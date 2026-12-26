@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MicNone
@@ -50,6 +51,7 @@ import org.grakovne.lissen.R
 import org.grakovne.lissen.common.LibraryGrouping
 import org.grakovne.lissen.common.LibraryOrderingConfiguration
 import org.grakovne.lissen.common.LibraryOrderingOption
+import org.grakovne.lissen.common.MetadataFilterState
 import org.grakovne.lissen.common.isAvailableIn
 import org.grakovne.lissen.common.supportsHideCompleted
 import org.grakovne.lissen.domain.LibraryType
@@ -75,6 +77,7 @@ fun QuickSettingsComposable(
   onHideCompletedToggled: () -> Unit,
   onMinimumRatingSelected: (Double) -> Unit,
   onMinimumAudibleRatingSelected: (Double) -> Unit,
+  onMetadataFilterChanged: () -> Unit,
   onViewSettingsChanged: (LibraryViewSettings) -> Unit,
   onGroupingSelected: (LibraryGrouping) -> Unit,
   onSortingChanged: () -> Unit,
@@ -86,6 +89,8 @@ fun QuickSettingsComposable(
   val hideCompleted by librarySettingsViewModel.hideCompleted.collectAsState(false)
   val minimumRating by librarySettingsViewModel.minimumRating.collectAsState(0.0)
   val minimumAudibleRating by librarySettingsViewModel.minimumAudibleRating.collectAsState(0.0)
+  val metadataFilter by librarySettingsViewModel.metadataFilter.collectAsState(MetadataFilterState())
+  val availableMetadata by libraryViewModel.availableMetadata.collectAsState(emptyMap())
   val viewSettings by librarySettingsViewModel.libraryViewSettings.collectAsState()
   val grouping by librarySettingsViewModel.libraryGrouping.collectAsState(LibraryGrouping.NONE)
   val ordering by librarySettingsViewModel.preferredLibraryOrdering.collectAsState()
@@ -98,6 +103,7 @@ fun QuickSettingsComposable(
   var sortExpanded by remember { mutableStateOf(false) }
   var ratingExpanded by remember { mutableStateOf(false) }
   var audibleRatingExpanded by remember { mutableStateOf(false) }
+  var metadataFilterExpanded by remember { mutableStateOf(false) }
 
   LissenModalBottomSheet(
     containerColor = colorScheme.surface,
@@ -175,6 +181,40 @@ fun QuickSettingsComposable(
             )
           }
         }
+      }
+
+      // The offline cache stores no moods/content warnings, so the metadata filter has nothing to work with there.
+      val metadataFilterSupported = ratingFilterSupported
+
+      SettingsPickerRow(
+        label = stringResource(R.string.library_quick_settings_metadata_filter_title),
+        icon = Icons.Outlined.FilterList,
+        value = metadataFilterSummary(metadataFilter, context),
+        expanded = metadataFilterExpanded && metadataFilterSupported,
+        enabled = metadataFilterSupported,
+        onClick = { metadataFilterExpanded = !metadataFilterExpanded },
+      )
+
+      AnimatedVisibility(visible = metadataFilterExpanded && metadataFilterSupported) {
+        MetadataFilterSectionComposable(
+          filter = metadataFilter,
+          available = availableMetadata,
+          onToggleValue = { group, slug ->
+            librarySettingsViewModel.toggleMetadataValue(group, slug)
+            onMetadataFilterChanged()
+          },
+          onGroupOperatorChanged = { group, operator ->
+            librarySettingsViewModel.setMetadataGroupOperator(group, operator)
+            onMetadataFilterChanged()
+          },
+          onGroupsOperatorChanged = { operator ->
+            librarySettingsViewModel.setMetadataGroupsOperator(operator)
+            onMetadataFilterChanged()
+          },
+          onQueryChanged = { query ->
+            if (librarySettingsViewModel.preferMetadataQuery(query)) onMetadataFilterChanged()
+          },
+        )
       }
 
       Spacer(modifier = Modifier.height(8.dp))
@@ -293,6 +333,17 @@ private fun ratingOptionName(
     0.0 -> context.getString(R.string.library_quick_settings_rating_any)
     else -> context.getString(R.string.library_quick_settings_rating_option, value)
   }
+
+private fun metadataFilterSummary(
+  filter: MetadataFilterState,
+  context: Context,
+): String {
+  if (filter.isEmpty()) return context.getString(R.string.library_quick_settings_metadata_filter_any)
+
+  val selected = filter.groups.sumOf { it.values.size }
+  val querySuffix = if (filter.query.isBlank()) "" else " + query"
+  return context.getString(R.string.library_quick_settings_metadata_filter_summary, selected, querySuffix)
+}
 
 private fun LibraryViewType.icon(): ImageVector =
   when (this) {
