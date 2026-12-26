@@ -58,12 +58,9 @@ fun BookComposable(
     coverItemId = book.id,
     title = book.title,
     gridTitle = sequence?.let { "$it. ${book.title}" } ?: book.title,
-    gridSubtitle =
-      listOfNotNull(
-        book.author.takeIf { grouping != LibraryGrouping.AUTHOR },
-        book.serverRating?.averageRating?.let { "★ %.1f".format(it) },
-        book.audibleRating?.averageRating?.let { "A %.1f".format(it) },
-      ).joinToString(" · "),
+    gridSubtitle = book.author.takeIf { grouping != LibraryGrouping.AUTHOR },
+    gridServerRating = book.serverRating?.averageRating,
+    gridAudibleRating = book.audibleRating?.averageRating,
     viewSettings = viewSettings,
     testTag = "bookItem_${book.id}",
     imageLoader = imageLoader,
@@ -83,6 +80,8 @@ fun LibraryItemRowComposable(
   leading: (@Composable () -> Unit)? = null,
   gridTitle: String = title,
   gridSubtitle: String? = null,
+  gridServerRating: Double? = null,
+  gridAudibleRating: Double? = null,
   viewSettings: LibraryViewSettings = LibraryViewSettings(),
   metadata: @Composable () -> Unit,
 ) {
@@ -113,7 +112,19 @@ fun LibraryItemRowComposable(
   }
 
   if (viewSettings.type == LibraryViewType.GRID) {
-    LibraryGridItemComposable(gridTitle, gridSubtitle, testTag, onClick, cover = cover)
+    LibraryGridItemComposable(
+      gridTitle,
+      gridSubtitle,
+      testTag,
+      onClick,
+      cover = cover,
+      badges =
+        if (gridServerRating != null || gridAudibleRating != null) {
+          { GridRatingBadgesRow(serverRating = gridServerRating, audibleRating = gridAudibleRating) }
+        } else {
+          null
+        },
+    )
     return
   }
 
@@ -233,6 +244,40 @@ fun BookMetadataComposable(
           maxLines = 1,
         )
       }
+    }
+  }
+}
+
+/**
+ * The grid card's rating badges, on their own row under the title: "★" marks the server (Hardcover)
+ * rating, "A" the Audible rating, each shown only when present.
+ */
+@Composable
+private fun GridRatingBadgesRow(
+  serverRating: Double?,
+  audibleRating: Double?,
+) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    if (serverRating != null) {
+      Text(
+        text = "★ %.1f".format(serverRating),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+        maxLines = 1,
+      )
+    }
+
+    if (serverRating != null && audibleRating != null) {
+      Spacer(Modifier.width(10.dp))
+    }
+
+    if (audibleRating != null) {
+      Text(
+        text = "A %.1f".format(audibleRating),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+        maxLines = 1,
+      )
     }
   }
 }

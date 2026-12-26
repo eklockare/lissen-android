@@ -50,6 +50,7 @@ fun LibraryGridItemComposable(
   onClick: () -> Unit,
   clickLabel: String = stringResource(R.string.a11y_open),
   cover: @Composable (Modifier) -> Unit,
+  badges: (@Composable () -> Unit)? = null,
 ) {
   Column(
     modifier =
@@ -67,6 +68,12 @@ fun LibraryGridItemComposable(
     // The same caption as the recently listened carousel.
     Column(Modifier.padding(horizontal = 4.dp)) {
       LibraryGridLabel(title, subtitle)
+
+      // Extra caption content (e.g. rating badges) gets its own row under the title, never the title's line.
+      if (badges != null) {
+        Spacer(Modifier.height(2.dp))
+        badges()
+      }
     }
   }
 }
