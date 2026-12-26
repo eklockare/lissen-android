@@ -53,7 +53,7 @@ class LibraryViewModel
     private val _availableTags = MutableStateFlow<List<String>>(emptyList())
     val availableTags: StateFlow<List<String>> = _availableTags.asStateFlow()
 
-    val selectedTag: StateFlow<String?> = preferences.selectedTagFlow
+    val selectedTag: Flow<String?> = preferences.selectedTagFlow
 
     private val _searchRequested = MutableStateFlow(false)
     val searchRequested: StateFlow<Boolean> = _searchRequested.asStateFlow()

@@ -172,6 +172,8 @@ private fun orderingName(option: LibraryOrderingOption): String =
     LibraryOrderingOption.AUTHOR -> stringResource(R.string.settings_screen_library_ordering_author_option)
     LibraryOrderingOption.CREATED_AT -> stringResource(R.string.settings_screen_library_ordering_creation_date_option)
     LibraryOrderingOption.UPDATED_AT -> stringResource(R.string.settings_screen_library_ordering_modification_date_option)
+    LibraryOrderingOption.SERVER_RATING -> stringResource(R.string.settings_screen_library_ordering_server_rating_option)
+    LibraryOrderingOption.AUDIBLE_RATING -> stringResource(R.string.settings_screen_library_ordering_audible_rating_option)
   }
 
 // Mirrors the phone quick settings: these groupings are always sorted by name.

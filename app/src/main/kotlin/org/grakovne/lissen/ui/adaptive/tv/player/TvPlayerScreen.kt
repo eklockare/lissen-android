@@ -79,7 +79,7 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 import org.grakovne.lissen.R
 import org.grakovne.lissen.domain.CacheStatus
-import org.grakovne.lissen.domain.CurrentEpisodeTimerOption
+import org.grakovne.lissen.domain.ChaptersTimerOption
 import org.grakovne.lissen.domain.DetailedItem
 import org.grakovne.lissen.domain.DurationTimerOption
 import org.grakovne.lissen.domain.FinishedSuggestionSource
@@ -248,7 +248,7 @@ fun TvPlayerScreen(
           sleepSeconds =
             when (timerOption) {
               null -> null
-              is CurrentEpisodeTimerOption -> chapterLeft / playbackSpeed.coerceAtLeast(0.1f)
+              is ChaptersTimerOption -> chapterLeft / playbackSpeed.coerceAtLeast(0.1f)
               else -> timerRemaining?.toDouble()
             },
         )
