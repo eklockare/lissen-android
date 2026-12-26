@@ -124,6 +124,8 @@ class BookResponseConverter
             } ?: emptyList(),
         createdAt = item.addedAt,
         updatedAt = item.ctimeMs,
+        serverRating = item.serverRating,
+        audibleRating = item.audibleRating,
         progress =
           progressResponse
             ?.let {

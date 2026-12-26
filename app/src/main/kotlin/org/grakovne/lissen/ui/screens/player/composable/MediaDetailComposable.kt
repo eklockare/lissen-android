@@ -17,8 +17,10 @@ import androidx.compose.material.icons.filled.AvTimer
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -194,6 +196,29 @@ fun MediaDetailComposable(
               icon = Icons.Outlined.CalendarMonth,
               label = stringResource(R.string.playing_item_details_year),
               textValue = it,
+            )
+          }
+
+        // Same badges as the library list: filled star for the server (Hardcover) rating, headphones for Audible.
+        playingBook
+          ?.serverRating
+          ?.averageRating
+          ?.let {
+            InfoRow(
+              icon = Icons.Outlined.Star,
+              label = stringResource(R.string.playing_item_details_server_rating),
+              textValue = "%.1f".format(it),
+            )
+          }
+
+        playingBook
+          ?.audibleRating
+          ?.averageRating
+          ?.let {
+            InfoRow(
+              icon = Icons.Outlined.Headphones,
+              label = stringResource(R.string.playing_item_details_audible_rating),
+              textValue = "%.1f".format(it),
             )
           }
       }

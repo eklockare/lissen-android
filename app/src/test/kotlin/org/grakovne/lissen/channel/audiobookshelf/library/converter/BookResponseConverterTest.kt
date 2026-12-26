@@ -10,7 +10,9 @@ import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryAuthorRes
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryChapterResponse
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibraryMetadataResponse
 import org.grakovne.lissen.channel.audiobookshelf.library.model.LibrarySeriesResponse
+import org.grakovne.lissen.domain.AudibleRating
 import org.grakovne.lissen.domain.LibraryType
+import org.grakovne.lissen.domain.ServerRating
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -30,12 +32,16 @@ class BookResponseConverterTest {
     series: List<LibrarySeriesResponse>? = null,
     chapters: List<LibraryChapterResponse>? = null,
     audioFiles: List<BookAudioFileResponse>? = null,
+    serverRating: ServerRating? = null,
+    audibleRating: AudibleRating? = null,
   ) = BookResponse(
     id = id,
     ino = "ino-1",
     libraryId = "lib-1",
     addedAt = 1000L,
     ctimeMs = 2000L,
+    serverRating = serverRating,
+    audibleRating = audibleRating,
     media =
       BookMedia(
         metadata =
@@ -85,6 +91,41 @@ class BookResponseConverterTest {
     assertEquals(LibraryType.LIBRARY, item.libraryType)
     assertEquals(1000L, item.createdAt)
     assertEquals(2000L, item.updatedAt)
+  }
+
+  @Nested
+  inner class Ratings {
+    @Test
+    fun `both ratings are mapped when both present`() {
+      val item =
+        converter.apply(
+          bookResponse(
+            serverRating = ServerRating(averageRating = 4.5, numRatings = 120),
+            audibleRating = AudibleRating(averageRating = 4.1),
+          ),
+        )
+      assertEquals(4.5, item.serverRating?.averageRating)
+      assertEquals(120, item.serverRating?.numRatings)
+      assertEquals(4.1, item.audibleRating?.averageRating)
+    }
+
+    @Test
+    fun `only the present rating is mapped`() {
+      val serverOnly = converter.apply(bookResponse(serverRating = ServerRating(averageRating = 4.5)))
+      assertEquals(4.5, serverOnly.serverRating?.averageRating)
+      assertNull(serverOnly.audibleRating)
+
+      val audibleOnly = converter.apply(bookResponse(audibleRating = AudibleRating(averageRating = 3.9)))
+      assertNull(audibleOnly.serverRating)
+      assertEquals(3.9, audibleOnly.audibleRating?.averageRating)
+    }
+
+    @Test
+    fun `no ratings are mapped when neither is present`() {
+      val item = converter.apply(bookResponse())
+      assertNull(item.serverRating)
+      assertNull(item.audibleRating)
+    }
   }
 
   @Nested

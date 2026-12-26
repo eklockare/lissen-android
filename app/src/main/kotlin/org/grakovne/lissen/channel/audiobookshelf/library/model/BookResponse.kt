@@ -2,6 +2,8 @@ package org.grakovne.lissen.channel.audiobookshelf.library.model
 
 import androidx.annotation.Keep
 import com.squareup.moshi.JsonClass
+import org.grakovne.lissen.domain.AudibleRating
+import org.grakovne.lissen.domain.ServerRating
 
 @Keep
 @JsonClass(generateAdapter = true)
@@ -12,6 +14,8 @@ data class BookResponse(
   val media: BookMedia,
   val addedAt: Long,
   val ctimeMs: Long,
+  val serverRating: ServerRating? = null,
+  val audibleRating: AudibleRating? = null,
 )
 
 @Keep

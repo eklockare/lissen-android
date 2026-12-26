@@ -186,6 +186,8 @@
     <string name="playing_item_details_narrator">Narrator</string>
     <string name="playing_item_details_duration">Duration</string>
     <string name="playing_item_details_year">Year</string>
+    <string name="playing_item_details_server_rating">Server rating</string>
+    <string name="playing_item_details_audible_rating">Audible rating</string>
     <string name="playing_finished_title">Finished listening</string>
     <string name="playing_finished_more_series">Next in “%1$s”</string>
     <string name="playing_finished_more_author">Other books by %1$s</string>

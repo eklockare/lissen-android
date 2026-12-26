@@ -26,6 +26,8 @@ data class DetailedItem(
   val progress: MediaProgress?,
   val libraryId: String?,
   val libraryType: LibraryType? = null,
+  val serverRating: ServerRating? = null,
+  val audibleRating: AudibleRating? = null,
   val localProvided: Boolean,
   val createdAt: Long,
   val updatedAt: Long,
