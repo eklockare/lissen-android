@@ -76,7 +76,6 @@
     </plurals>
     <plurals name="downloads_menu_download_option_next_episodes">
         <item quantity="other">后 %d 集</item>
-    </plurals>
     <string name="downloads_menu_download_option_next_chapters_label">接下来的章节</string>
     <string name="downloads_menu_download_option_next_episodes_label">接下来的剧集</string>
     <string name="chapters_list_empty">本书无章节</string>
@@ -183,7 +182,6 @@
     <string name="settings_screen_user_agent_restore_default">恢复默认值</string>
     <plurals name="seek_interval_seconds">
         <item quantity="other">%d 秒</item>
-    </plurals>
     <string name="library_quick_settings_sort_title">排序</string>
     <string name="settings_screen_default_sleep_timer_title">播放时的默认睡眠定时</string>
     <string name="settings_screen_audio_focus_loss_policy_option_pause">暂停播放</string>
@@ -197,7 +195,6 @@
     <string name="downloads_menu_download_option_increase">增加数量</string>
     <plurals name="series_books_count">
         <item quantity="other">%d 本书</item>
-    </plurals>
     <string name="library_quick_settings_grouping_title">分组</string>
     <string name="library_grouping_disabled">关闭</string>
     <string name="library_grouping_series">按系列</string>
@@ -232,7 +229,6 @@
     <string name="a11y_fast_forward_seconds">快进 %1$d 秒</string>
     <plurals name="a11y_hours">
         <item quantity="other">%d 小时</item>
-    </plurals>
     <string name="settings_screen_equalizer_title">均衡器</string>
     <string name="settings_screen_equalizer_enabled">启用</string>
     <string name="settings_screen_equalizer_disabled">禁用</string>
@@ -252,8 +248,6 @@
     <string name="tree_node_downloads_offline">下载（离线模式）</string>
     <string name="tree_node_series_collapsed">已折叠系列</string>
     <plurals name="fade_duration_seconds">
-        <item quantity="other">%d 秒</item>
-    </plurals>
     <string name="sleep_timer_settings_title">定时器设置</string>
     <string name="sleep_timer_settings_description">配置定时器控制</string>
     <string name="sleep_timer_fade_title">淡出</string>
@@ -272,7 +266,6 @@
     <string name="library_grouping_playlist">按播放列表</string>
     <plurals name="playlist_items_count">
         <item quantity="other">%d 项</item>
-    </plurals>
     <string name="player_settings_skip_disabled">禁用</string>
     <string name="sleep_timer_fade_disabled">禁用</string>
     <string name="rewind_on_pause_title">暂停回退</string>
@@ -297,4 +290,6 @@
     <string name="library_view_grid">网格</string>
     <string name="library_view_list">列表</string>
     <string name="library_grid_collapse">收起</string>
+    <string name="playing_item_details_series">系列</string>
+    <string name="color_scheme_black">黑色的</string>
 </resources>

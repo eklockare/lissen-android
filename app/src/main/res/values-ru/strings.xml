@@ -188,6 +188,8 @@
     <string name="playing_finished_see_all_author">Больше книг автора</string>
     <string name="playing_finished_see_all_library">Вернуться в библиотеку</string>
     <string name="color_scheme_black">Чёрная</string>
+    <string name="playing_item_details_series">Серия</string>
+    <string name="color_scheme_black">Черная</string>
     <string name="chapters_list_empty">У книги нет глав</string>
     <string name="episodes_list_empty">У подкаста нет выпусков</string>
     <string name="notification_content_caching_channel">Кеширование контента</string>
@@ -335,4 +337,5 @@
     <string name="tree_node_tags">Теги</string>
     <string name="tree_node_authors">Авторы</string>
     <string name="tree_node_series">Серии</string>
+    <string name="source_code_on_github_subtitle">Сообщить об ошибке или предложить улучшение</string>
 </resources>

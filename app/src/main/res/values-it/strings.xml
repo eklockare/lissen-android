@@ -77,6 +77,8 @@
     <string name="playing_item_details_publisher">Editore</string>
     <string name="playing_item_details_year">Anno</string>
     <string name="color_scheme_black">Nero</string>
+    <string name="playing_item_details_series">Serie</string>
+    <string name="color_scheme_black">Nera</string>
     <string name="episodes_list_empty">Nessun podcast ha episodi</string>
     <string name="chapters_list_empty">Il libro non ha capitoli</string>
     <string name="notification_content_caching_error_title">Memorizzazione nella cache non riuscita</string>
