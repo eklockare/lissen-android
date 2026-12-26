@@ -75,7 +75,11 @@ fun TrackControlComposable(
   // Ported from isolierte: tapping the chapter title opens the chapter list sheet
   val chapterTitle =
     remember(currentTrackIndex, book) {
-      book?.chapters?.getOrNull(currentTrackIndex)?.title.orEmpty()
+      book
+        ?.chapters
+        ?.getOrNull(currentTrackIndex)
+        ?.title
+        .orEmpty()
     }
 
   val view: View = LocalView.current
