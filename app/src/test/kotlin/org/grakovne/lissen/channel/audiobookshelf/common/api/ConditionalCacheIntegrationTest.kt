@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import org.grakovne.lissen.channel.audiobookshelf.AudiobookshelfHostProvider
 import org.grakovne.lissen.channel.audiobookshelf.Host
 import org.grakovne.lissen.channel.audiobookshelf.common.client.AudiobookshelfApiClient
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.HardcoverResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LoginResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.model.MediaProgressResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksItemResponse
@@ -103,7 +104,7 @@ class ConditionalCacheIntegrationTest {
 
     service.clientFactory = { _ -> AudioBookShelfApiService.ChannelClients(api = api, http = http) }
 
-    repository = AudioBookshelfRepository(context, service)
+    repository = AudioBookshelfRepository(context, service, HardcoverResponseConverter())
   }
 
   @AfterEach

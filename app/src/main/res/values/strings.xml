@@ -366,4 +366,36 @@
     <string name="discover_results_empty">No Hardcover matches</string>
     <string name="discover_results_error">Hardcover search failed</string>
     <string name="discover_similar_title">Similar to %1$s</string>
+
+    <!-- Hardcover book actions (book details sheet) -->
+    <string name="hardcover_section_title">Hardcover</string>
+    <string name="hardcover_status_want_to_read">Want to Read</string>
+    <string name="hardcover_status_currently_reading">Currently Reading</string>
+    <string name="hardcover_status_read">Read</string>
+    <string name="hardcover_status_paused">Paused</string>
+    <string name="hardcover_status_did_not_finish">Did Not Finish</string>
+    <string name="hardcover_status_remove">Remove</string>
+    <string name="hardcover_clear_rating">Clear Rating</string>
+    <string name="hardcover_write_review">Write a review…</string>
+    <string name="hardcover_open_journal">Open reading journal…</string>
+    <string name="hardcover_dates_read">Dates read</string>
+    <string name="hardcover_genres_moods_tags">Genres, Moods &amp; Tags</string>
+    <string name="hardcover_add_to_list">Add to List</string>
+    <string name="hardcover_privacy">Privacy</string>
+    <string name="hardcover_privacy_public">Public</string>
+    <string name="hardcover_privacy_follows">Follows</string>
+    <string name="hardcover_privacy_private">Private</string>
+    <string name="hardcover_review_title">Review</string>
+    <string name="hardcover_review_hint">Your review</string>
+    <string name="hardcover_save">Save</string>
+    <string name="hardcover_dates_title">Dates read</string>
+    <string name="hardcover_dates_started_hint">Started (YYYY-MM-DD)</string>
+    <string name="hardcover_dates_finished_hint">Finished (YYYY-MM-DD)</string>
+    <string name="hardcover_dates_add">Add date</string>
+    <string name="hardcover_dates_empty">No reading dates yet</string>
+    <string name="hardcover_lists_title">Lists</string>
+    <string name="hardcover_lists_empty">No Hardcover lists yet</string>
+    <string name="hardcover_tags_title">Genres, Moods &amp; Tags</string>
+    <string name="hardcover_tags_hint">Comma-separated tags</string>
+    <string name="hardcover_error_action_failed">The server could not apply this change</string>
 </resources>

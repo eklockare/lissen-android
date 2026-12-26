@@ -100,7 +100,15 @@ private fun <R> sslError(connection: ConnectionPreferences): OperationResult<R> 
 private fun <R> errorForCode(code: Int): OperationResult<R> =
   when (code) {
     401, 403 -> OperationResult.Error(OperationError.Unauthorized)
+
     404 -> OperationResult.Error(OperationError.NotFoundError)
+
     503 -> OperationResult.Error(OperationError.ServiceUnavailable)
+
+    // abs-plus Hardcover contract: 501 = action unsupported by the schema, 502 = mutation failed
+    501 -> OperationResult.Error(OperationError.UnsupportedError)
+
+    502 -> OperationResult.Error(OperationError.ServerActionFailed)
+
     else -> OperationResult.Error(OperationError.InternalError)
   }

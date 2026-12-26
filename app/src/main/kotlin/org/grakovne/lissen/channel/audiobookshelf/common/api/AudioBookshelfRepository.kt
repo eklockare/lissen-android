@@ -10,6 +10,7 @@ import okhttp3.ResponseBody
 import okio.Buffer
 import okio.buffer
 import okio.sink
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.HardcoverResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.model.MediaProgressResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarkRequest
 import org.grakovne.lissen.channel.audiobookshelf.common.model.bookmark.BookmarksItemResponse
@@ -18,6 +19,8 @@ import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.Server
 import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSearchResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSimilarResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.SimilarItemsResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.hardcover.HardcoverActionRequest
+import org.grakovne.lissen.channel.audiobookshelf.common.model.hardcover.HardcoverUserBookResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
@@ -45,6 +48,9 @@ import org.grakovne.lissen.channel.common.OperationError
 import org.grakovne.lissen.channel.common.OperationResult
 import org.grakovne.lissen.domain.Bookmark
 import org.grakovne.lissen.domain.CreateBookmarkRequest
+import org.grakovne.lissen.domain.HardcoverAction
+import org.grakovne.lissen.domain.HardcoverBookState
+import org.grakovne.lissen.domain.HardcoverList
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -57,6 +63,7 @@ class AudioBookshelfRepository
   constructor(
     @param:ApplicationContext private val context: Context,
     private val audioBookShelfApiService: AudioBookShelfApiService,
+    private val hardcoverResponseConverter: HardcoverResponseConverter,
   ) {
     suspend fun provideHttpClient(): OkHttpClient? = audioBookShelfApiService.provideHttpClient()
 
@@ -290,6 +297,46 @@ class AudioBookshelfRepository
             libraryItemId = bookmark.libraryItemId,
             totalTime = bookmark.totalPosition.toInt(),
           )
+        }
+
+    /**
+     * Hardcover state of a library item. 404 ([OperationError.NotFoundError]) means the server has
+     * no Hardcover match for this item.
+     */
+    suspend fun fetchHardcoverUserBook(itemId: String): OperationResult<HardcoverBookState> =
+      audioBookShelfApiService
+        .makeRequest { it.fetchHardcoverUserBook(itemId = itemId) }
+        .map(hardcoverResponseConverter::apply)
+
+    suspend fun fetchHardcoverLists(): OperationResult<List<HardcoverList>> =
+      audioBookShelfApiService
+        .makeRequest { it.fetchHardcoverLists() }
+        .map { response -> hardcoverResponseConverter.applyLists(response.lists) }
+
+    /**
+     * Runs one Hardcover mutation and returns the resulting state. 501
+     * ([OperationError.UnsupportedError]) means the schema cannot do this action, 502
+     * ([OperationError.ServerActionFailed]) means the mutation itself failed.
+     */
+    suspend fun performHardcoverAction(
+      itemId: String,
+      action: HardcoverAction,
+    ): OperationResult<HardcoverBookState> =
+      audioBookShelfApiService
+        .makeRequest {
+          it.performHardcoverAction(
+            HardcoverActionRequest(
+              itemId = itemId,
+              action = action.name,
+              params = action.params.ifEmpty { null },
+            ),
+          )
+        }.flatMap { response ->
+          val state = response.state
+          when (state) {
+            null -> OperationResult.Error(OperationError.InternalError, "Hardcover action ${action.name} returned no state")
+            else -> OperationResult.Success(hardcoverResponseConverter.apply(state))
+          }
         }
 
     suspend fun fetchServerStatus(): OperationResult<ServerStatusResponse> =

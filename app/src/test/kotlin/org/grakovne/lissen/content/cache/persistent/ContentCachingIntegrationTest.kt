@@ -26,6 +26,7 @@ import org.grakovne.lissen.channel.audiobookshelf.common.api.library.AudioBooksh
 import org.grakovne.lissen.channel.audiobookshelf.common.client.AudiobookshelfApiClient
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarkItemResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.BookmarksResponseConverter
+import org.grakovne.lissen.channel.audiobookshelf.common.converter.HardcoverResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryAuthorsResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryListResponseConverter
 import org.grakovne.lissen.channel.audiobookshelf.common.converter.LibraryNarratorsResponseConverter
@@ -167,7 +168,7 @@ class ContentCachingIntegrationTest {
 
     service.clientFactory = { _ -> AudioBookShelfApiService.ChannelClients(api = api, http = http) }
 
-    val repository = AudioBookshelfRepository(context, service)
+    val repository = AudioBookshelfRepository(context, service, HardcoverResponseConverter())
 
     channel =
       LibraryAudiobookshelfChannel(

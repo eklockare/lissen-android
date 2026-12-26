@@ -28,6 +28,8 @@ sealed class OperationError {
 
   data object UnsupportedError : OperationError()
 
+  data object ServerActionFailed : OperationError()
+
   data object ClientCertificateError : OperationError()
 
   /** e.g. the proxy answering 503 because it has no Hardcover write key. */
@@ -74,6 +76,10 @@ fun OperationError.makeText(context: Context) =
 
     OperationError.UnsupportedError -> {
       context.getString(R.string.login_error_connection_error)
+    }
+
+    OperationError.ServerActionFailed -> {
+      context.getString(R.string.hardcover_error_action_failed)
     }
 
     OperationError.OAuthFlowFailed -> {

@@ -309,6 +309,18 @@ fun MediaDetailComposable(
           imageLoader = imageLoader,
           modifier = Modifier.padding(top = 8.dp),
         )
+
+        // Hardcover actions (status, rating, review, lists, privacy)
+        playingBook?.id?.let { itemId ->
+          HorizontalDivider(
+            modifier =
+              Modifier
+                .padding(vertical = 16.dp, horizontal = 16.dp)
+                .alpha(0.2f),
+          )
+
+          HardcoverSectionComposable(itemId = itemId)
+        }
       }
     }
   }

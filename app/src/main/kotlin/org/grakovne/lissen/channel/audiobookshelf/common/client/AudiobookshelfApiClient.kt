@@ -10,6 +10,10 @@ import org.grakovne.lissen.channel.audiobookshelf.common.model.connection.Server
 import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSearchResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.DiscoverSimilarResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.discover.SimilarItemsResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.hardcover.HardcoverActionRequest
+import org.grakovne.lissen.channel.audiobookshelf.common.model.hardcover.HardcoverActionResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.hardcover.HardcoverListsResponse
+import org.grakovne.lissen.channel.audiobookshelf.common.model.hardcover.HardcoverUserBookResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.AuthorItemsResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibrariesResponse
 import org.grakovne.lissen.channel.audiobookshelf.common.model.metadata.LibraryResponse
@@ -264,4 +268,19 @@ interface AudiobookshelfApiClient {
     @Path("authorId") authorId: String,
     @Query("width") width: Int?,
   ): Response<ResponseBody>
+
+  // Hardcover (abs-plus) endpoints. Never cached: the state changes on every mutation.
+  @GET("api/hc/user_book")
+  suspend fun fetchHardcoverUserBook(
+    @Query("item_id") itemId: String? = null,
+    @Query("hc_id") hcId: String? = null,
+  ): Response<HardcoverUserBookResponse>
+
+  @GET("api/hc/lists")
+  suspend fun fetchHardcoverLists(): Response<HardcoverListsResponse>
+
+  @POST("api/hc/user_book")
+  suspend fun performHardcoverAction(
+    @Body request: HardcoverActionRequest,
+  ): Response<HardcoverActionResponse>
 }
