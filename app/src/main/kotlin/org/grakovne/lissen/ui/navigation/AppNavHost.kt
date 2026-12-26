@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -58,6 +59,7 @@ private val popExitTransition: ExitTransition =
     fadeOut(animationSpec = tween())
 
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
+@UnstableApi
 @Composable
 fun AppNavHost(
   navController: NavHostController,
