@@ -80,7 +80,7 @@ class TvPlayerLogicTest {
       assertEquals(15, (nextTimerOption(null) as DurationTimerOption).duration)
       assertEquals(30, (nextTimerOption(DurationTimerOption(15)) as DurationTimerOption).duration)
       assertNull(nextTimerOption(DurationTimerOption(60)))
-      assertNull(nextTimerOption(ChaptersTimerOption))
+      assertNull(nextTimerOption(ChaptersTimerOption(1)))
     }
   }
 
