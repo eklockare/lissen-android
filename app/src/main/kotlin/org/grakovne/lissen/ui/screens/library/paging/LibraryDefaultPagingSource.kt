@@ -162,11 +162,18 @@ class LibraryDefaultPagingSource(
     return entries.filter { entry ->
       entry !is LibraryEntry.BookEntry ||
         (
-          (minimumServerRating <= 0.0 || (entry.book.serverRating?.averageRating ?: 0.0) >= minimumServerRating) &&
-            (minimumAudibleRating <= 0.0 || (entry.book.audibleRating?.averageRating ?: 0.0) >= minimumAudibleRating)
+          passesMinimum(minimumServerRating, entry.book.serverRating?.averageRating) &&
+            passesMinimum(minimumAudibleRating, entry.book.audibleRating?.averageRating)
         )
     }
   }
+
+  // Unrated books pass a minimum-rating filter: server ratings are real-user only,
+  // so most books carry none and must not be hidden when a minimum is set.
+  private fun passesMinimum(
+    minimum: Double,
+    rating: Double?,
+  ): Boolean = minimum <= 0.0 || rating == null || rating >= minimum
 
   // Group headers (series, authors, ...) carry no tags and stay visible, same as with the rating filter.
   private fun filterByMetadata(entries: List<LibraryEntry>): List<LibraryEntry> {

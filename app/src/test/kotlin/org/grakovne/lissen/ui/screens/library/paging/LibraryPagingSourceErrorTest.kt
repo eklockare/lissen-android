@@ -118,7 +118,50 @@ class LibraryPagingSourceErrorTest {
 
       val result = source.load(refreshParams) as LoadResult.Page
 
-      assertEquals(listOf("b1"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
+      // unrated b3 passes: a minimum-rating filter only excludes books rated below it
+      assertEquals(listOf("b1", "b3"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
+    }
+
+  @Test
+  fun `minimum rating filter excludes only books rated below it`() =
+    runTest {
+      val below =
+        Book(
+          id = "b1",
+          subtitle = null,
+          series = null,
+          title = "Below",
+          author = null,
+          serverRating = ServerRating(averageRating = 3.2),
+        )
+      val above =
+        Book(
+          id = "b2",
+          subtitle = null,
+          series = null,
+          title = "Above",
+          author = null,
+          serverRating = ServerRating(averageRating = 4.8),
+        )
+      val unrated = Book(id = "b3", subtitle = null, series = null, title = "Unrated", author = null)
+
+      every { preferences.getMinimumRating() } returns 4.0
+      every { preferences.getMinimumAudibleRating() } returns 0.0
+
+      coEvery { mediaChannel.fetchLibrary(any(), any(), any()) } returns
+        OperationResult.Success(
+          PagedItems(
+            items = listOf(LibraryEntry.BookEntry(below), LibraryEntry.BookEntry(above), LibraryEntry.BookEntry(unrated)),
+            currentPage = 0,
+            totalItems = 3,
+          ),
+        )
+
+      val source = LibraryDefaultPagingSource(preferences, mediaChannel) {}
+
+      val result = source.load(refreshParams) as LoadResult.Page
+
+      assertEquals(listOf("b2", "b3"), result.data.map { (it as LibraryEntry.BookEntry).book.id })
     }
 
   @Test
