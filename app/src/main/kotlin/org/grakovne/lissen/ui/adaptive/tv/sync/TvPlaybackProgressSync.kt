@@ -59,9 +59,11 @@ class TvPlaybackProgressSync
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface TvPlaybackProgressSyncEntryPoint {
-  fun tvPlaybackProgressSync(): TvPlaybackProgressSync
+  @UnstableApi
+fun tvPlaybackProgressSync(): TvPlaybackProgressSync
 }
 
+@UnstableApi
 @Composable
 @ReadOnlyComposable
 fun tvPlaybackProgressSync(): TvPlaybackProgressSync =
